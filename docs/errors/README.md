@@ -43,6 +43,7 @@ This is a best-effort ledger of the distinct material issues visible in the reco
 | [SVG checker matched ordinary TypeScript text](35-svg-checker-false-positive.md) | Fixed documentation-checking defect |
 | [Inline shell smoke-check command](36-inline-shell-smoke-command.md) | Resolved tooling workflow |
 | [Old GitHub repository deletion rejected](37-github-old-repository-deletion.md) | Blocked pending authorized browser sign-in/deletion permission |
+| [Git ref transaction Windows line endings](38-git-ref-transaction-line-endings.md) | Fixed publication-tooling issue |
 
 ## New issues
 
