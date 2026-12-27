@@ -15,12 +15,12 @@ def client(tmp_path):
 
 
 def test_health_empty_and_simulations(client):
-    assert client.get('/api/health').json() == {'status': 'ok', 'database': 'ok', 'phase': 1}
+    assert client.get('/api/health').json() == {'status': 'ok', 'database': 'ok', 'phase': 2, 'engine_error': None}
     assert client.get('/api/projects').json() == []
     assert client.get('/api/activity').json() == []
     agents = client.get('/api/agents').json()
-    assert len(agents) == 3
-    assert all(a['status'] == 'simulated' and a['provider'] == 'Simulation' for a in agents)
+    assert len(agents) == 4
+    assert all(a['status'] == 'idle' and a['provider'] == 'simulated' and a['simulated'] for a in agents)
 
 
 def test_crud_and_activity(client):

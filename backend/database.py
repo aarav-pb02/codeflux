@@ -1,7 +1,10 @@
 """SQLite persistence. Connections are short-lived and transactions are atomic."""
 import sqlite3
+import json
+import os
 from contextlib import contextmanager
 from pathlib import Path
+from datetime import datetime, timezone
 
 
 @contextmanager
@@ -20,6 +23,9 @@ def initialize(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as db:
         db.execute('PRAGMA journal_mode = WAL')
+        if db.execute('PRAGMA user_version').fetchone()[0] > 2:
+            raise RuntimeError('Database schema is newer than this version of Conflux')
+        db.execute('BEGIN IMMEDIATE')
         db.execute('''CREATE TABLE IF NOT EXISTS projects (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
             prompt TEXT NOT NULL, status TEXT NOT NULL,
@@ -27,3 +33,67 @@ def initialize(path: Path):
         db.execute('''CREATE TABLE IF NOT EXISTS activity (
             id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL,
             project_id TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS agents (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL,
+            capabilities TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+            status TEXT NOT NULL CHECK(status IN ('idle','working','blocked','failed','disabled')),
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS tasks (
+            id TEXT PRIMARY KEY, project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            title TEXT NOT NULL, prompt TEXT NOT NULL, capability TEXT NOT NULL,
+            requested_agent_id TEXT REFERENCES agents(id), agent_id TEXT REFERENCES agents(id),
+            status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed','cancelled','interrupted')),
+            progress INTEGER NOT NULL DEFAULT 0 CHECK(progress BETWEEN 0 AND 100),
+            message TEXT NOT NULL DEFAULT '', result TEXT, error TEXT,
+            attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL,
+            duration_seconds REAL NOT NULL, failure_mode TEXT NOT NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, started_at TEXT, finished_at TEXT)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS task_attempts (
+            task_id TEXT NOT NULL REFERENCES tasks(id), attempt INTEGER NOT NULL,
+            agent_id TEXT NOT NULL REFERENCES agents(id), status TEXT NOT NULL,
+            started_at TEXT NOT NULL, finished_at TEXT, result TEXT, error TEXT,
+            PRIMARY KEY(task_id, attempt))''')
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_running_task_per_agent ON tasks(agent_id) WHERE status='running'")
+        db.execute('CREATE INDEX IF NOT EXISTS tasks_queue ON tasks(status, created_at)')
+        for agent_id, name, capability in [('nova', 'Nova', 'frontend'), ('atlas', 'Atlas', 'backend'), ('iris', 'Iris', 'database'), ('pulse', 'Pulse', 'testing')]:
+            timestamp = utcnow()
+            db.execute('INSERT OR IGNORE INTO agents VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
+                       (agent_id, name, 'simulated', json.dumps([capability]), 'idle', timestamp, timestamp))
+        db.execute('PRAGMA user_version = 2')
+
+
+def utcnow():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def record_event(db, kind, message, project_id=''):
+    timestamp = utcnow()
+    cursor = db.execute('INSERT INTO activity (type, project_id, message, created_at) VALUES (?, ?, ?, ?)',
+                        (kind, project_id or '', message, timestamp))
+    return dict(id=cursor.lastrowid, type=kind, project_id=project_id or '', message=message, created_at=timestamp)
+
+
+@contextmanager
+def engine_lease(path: Path):
+    """One local engine owns recovery/dispatch for this database, including on Windows."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.with_suffix('.engine.lock').open('a+b')
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            if handle.tell() == 0:
+                handle.write(b'0'); handle.flush()
+            handle.seek(0)
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as error:
+                raise RuntimeError('Another Conflux engine already owns this database. Use one server worker.') from error
+        else:
+            import fcntl
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as error:
+                raise RuntimeError('Another Conflux engine already owns this database. Use one server worker.') from error
+        yield
+    finally:
+        handle.close()

@@ -26,7 +26,7 @@ const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
   } else if (method === 'PATCH') { projects[0] = { ...projects[0], ...JSON.parse(options!.body as string) }; data = projects[0] }
   else if (method === 'DELETE') { projects = []; return { ok: true, status: 204 } }
   else if (url === '/api/health') data = { status: 'ok' }
-  else if (url === '/api/agents') data = [{ id: 'planner', name: 'Atlas', role: 'Planning', status: 'simulated', provider: 'Simulation' }]
+  else if (url === '/api/agents') data = [{ id: 'atlas', name: 'Atlas', capabilities: ['backend'], status: 'idle', provider: 'simulated', enabled: true, simulated: true }]
   else data = []
   return { ok: true, status: 200, json: async () => data }
 })
@@ -38,8 +38,8 @@ test('empty state, health, simulations and future availability', async () => {
   expect(await screen.findByText('Your next idea belongs here')).toBeVisible()
   expect(screen.getByText('Simulated')).toBeVisible()
   expect(await screen.findByText('Local backend healthy')).toBeVisible()
-  await userEvent.click(screen.getByRole('button', { name: 'Tasks' }))
-  expect(screen.getByText('Tasks is not available yet')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Communication' }))
+  expect(screen.getByText('Communication is not available yet')).toBeVisible()
 })
 
 test('create, edit and delete a project through the dashboard', async () => {

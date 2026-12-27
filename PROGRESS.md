@@ -1,13 +1,13 @@
-# Conflux — Phase 1
+# Conflux — Phase 2 complete
 
-- Repository inspected: no existing source or project instructions.
-- Scope: local project dashboard, validated CRUD, SQLite, WebSocket activity, simulated display cards, Windows scripts and tests.
-- Decisions: Python standard-library SQLite; FastAPI owns API and production assets; React/TypeScript/Vite/Tailwind. Bind only to 127.0.0.1. No provider execution or workspace file access in Phase 1.
-- Completed: React/TypeScript/Tailwind dashboard; project create/read/edit/delete/search, prompt context, manual status, modal keyboard support, loading/empty/error/retry states.
-- Completed: validated FastAPI CRUD, transactional SQLite projects/activity, health, same-origin WebSocket broadcasts/reconnect, localhost origin/host guards, production asset serving, simulated agent cards and explicit future-phase availability.
-- Completed: Windows setup/start scripts, locked frontend dependencies, pinned Python dependencies and concise README. No real agents, provider auth, arbitrary filesystem access or subprocess execution.
-- Verification: 27 backend tests and 7 frontend tests passed; TypeScript + Vite production build passed. npm audit: zero vulnerabilities after updating affected test dependencies. One upstream Starlette/httpx test-client deprecation warning remains (no failing checks).
-- Live checks: setup.ps1 and start.ps1 succeeded; real HTTP health, production HTML/assets, CRUD and WebSocket events passed. Actual server stop/start preserved project data. Browser verified appearance, project creation and saved prompt retrieval. Disposable test projects removed; their activity remains by design.
-- Environment: Python 3.14 and Node 24 used. Sandbox network required approved access for dependency downloads and live localhost checks; normal local startup needs no such tool permission.
-- Blockers: none. Phase 1 complete; stop before Phase 2.
-- Git: initialized main for publication to the private GitHub repository aarav-pb02/coneflux; local environments, runtime data, secrets and build artifacts excluded.
+- Preserved Phase 1: project CRUD/search/prompts, SQLite/activity, WebSocket reconnect, health/origin/host guards, production React assets, Windows scripts and existing tests.
+- Added persistent agent registration/configuration/enable/disable and idle/working/blocked/failed/disabled states. Defaults: Nova/frontend, Atlas/backend, Iris/database, Pulse/testing. Busy-agent configuration returns 409 until task cancellation/completion.
+- Scheduler: capability matching or explicit queued assignment, asyncio execution (max 4 concurrent, one per agent), progress, cancellation, bounded manual retries (default 3, max 5), results and per-attempt history. Cancellation finishes before accepting retry; claims and unique DB constraints prevent duplicates.
+- Simulated provider contract covers availability, execution, progress, cancellation and errors. Controlled failure modes: none/first attempt/every attempt. Structured results explicitly simulated; no real providers, shell execution, project file writes or agent-to-agent messages.
+- Dashboard: functional Agents and Tasks views, management forms, live statuses/progress, cancellation/retry, structured results/history and one-click four-agent demo. Demo atomically selects four distinct capable simulated agents, including overlapping capabilities; incomplete teams and duplicate active demos return 409.
+- Storage: additive transactional schema v2 migration; original projects/activity retained; task-project links become null on project deletion. Agents/tasks/attempts persist. Queued tasks resume; running tasks become interrupted with manual retry. OS-backed ownership lease blocks a second engine for the same DB. Use one server worker.
+- Verification: full suite 66 backend + 13 frontend tests passed; TypeScript/Vite production build passed; git diff --check clean. One upstream Starlette/httpx deprecation warning remains. Dependencies unchanged.
+- Live verification: browser demo ran all four agents concurrently with progress/results; enable/disable worked. Real HTTP/WebSocket checks passed for failure/retry/cancellation. Actual server restart preserved attempt history and marked running work interrupted without automatic retry. Original Phase 1 records matched a local pre-migration backup.
+- Start: from outputs/conflux, run .\start.ps1; URL http://127.0.0.1:8000. After source updates: stop server, .\setup.ps1, .\start.ps1. Environment verified with Python 3.14/Node 24; sandbox network checks required approved host access.
+- Git: Phase 2 prepared for publication on main in private aarav-pb02/coneflux. Runtime data/environments/build output remain ignored.
+- Blockers: none. Stop after Phase 2; wait for approval before Phase 3 or real integrations.

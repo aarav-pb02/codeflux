@@ -11,8 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .agent_manager import SIMULATED_AGENTS
-from .database import connect, initialize
+from .database import connect, initialize, engine_lease
+from .engine_api import engine_router
+from .scheduler import Scheduler
 from .message_bus import ActivityBus
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,13 +57,21 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
     database = db_path if db_path is not None else ROOT / 'data' / 'conflux.db'
     frontend = frontend_path if frontend_path is not None else ROOT / 'frontend' / 'dist'
     bus = ActivityBus()
+    engine = Scheduler(database, bus)
 
     @asynccontextmanager
     async def lifespan(app):
-        initialize(database)
-        yield
+        with engine_lease(database):
+            initialize(database)
+            await engine.start()
+            try:
+                yield
+            finally:
+                await engine.close()
 
-    app = FastAPI(title='Conflux', version='0.1.0', lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title='Conflux', version='0.2.0', lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.engine = engine
+    app.include_router(engine_router(engine))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', '[::1]', 'testserver'])
 
     @app.exception_handler(sqlite3.Error)
@@ -100,7 +109,7 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
     def health():
         with connect(database) as db:
             db.execute('SELECT 1').fetchone()
-        return {'status': 'ok', 'database': 'ok', 'phase': 1}
+        return {'status': 'error' if engine.error else 'ok', 'database': 'ok', 'phase': 2, 'engine_error': engine.error}
 
     @app.get('/api/projects', response_model=list[Project])
     def projects():
@@ -147,10 +156,6 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
     def list_activity():
         with connect(database) as db:
             return [dict(row) for row in db.execute('SELECT * FROM activity ORDER BY id DESC LIMIT 100')]
-
-    @app.get('/api/agents')
-    def agents():
-        return SIMULATED_AGENTS
 
     @app.websocket('/ws/activity')
     async def websocket(socket: WebSocket):
