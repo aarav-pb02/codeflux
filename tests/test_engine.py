@@ -220,7 +220,7 @@ def test_phase1_migration_preserves_existing_data_and_is_repeatable(tmp_path):
             assert client.get('/api/activity').json()[0]['message'] == 'Original event'
             assert len(client.get('/api/agents').json()) == 4
     with connect(path) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 2
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 3
 
 
 def test_database_lease_prevents_second_engine(tmp_path):

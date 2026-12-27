@@ -23,7 +23,7 @@ def initialize(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as db:
         db.execute('PRAGMA journal_mode = WAL')
-        if db.execute('PRAGMA user_version').fetchone()[0] > 2:
+        if db.execute('PRAGMA user_version').fetchone()[0] > 3:
             raise RuntimeError('Database schema is newer than this version of Conflux')
         db.execute('BEGIN IMMEDIATE')
         db.execute('''CREATE TABLE IF NOT EXISTS projects (
@@ -59,7 +59,39 @@ def initialize(path: Path):
             timestamp = utcnow()
             db.execute('INSERT OR IGNORE INTO agents VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
                        (agent_id, name, 'simulated', json.dumps([capability]), 'idle', timestamp, timestamp))
-        db.execute('PRAGMA user_version = 2')
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(tasks)')}
+        if 'workflow' not in columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN workflow TEXT NOT NULL DEFAULT 'standard'")
+        if 'collaboration' not in columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN collaboration TEXT NOT NULL DEFAULT '{}'")
+        db.execute('''CREATE TABLE IF NOT EXISTS project_agents (
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            agent_id TEXT NOT NULL REFERENCES agents(id), PRIMARY KEY(project_id, agent_id))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS messages (
+            sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+            project_id TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT,
+            type TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL,
+            correlation_id TEXT NOT NULL, idempotency_key TEXT,
+            UNIQUE(project_id, sender, idempotency_key))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS message_deliveries (
+            message_id TEXT NOT NULL REFERENCES messages(id), agent_id TEXT NOT NULL,
+            delivered_at TEXT, consumed_at TEXT, PRIMARY KEY(message_id, agent_id))''')
+        db.execute('CREATE INDEX IF NOT EXISTS project_messages ON messages(project_id, sequence)')
+        db.execute('CREATE INDEX IF NOT EXISTS inbox_messages ON message_deliveries(agent_id, consumed_at, delivered_at)')
+        db.execute('''CREATE TABLE IF NOT EXISTS agent_waits (
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            agent_id TEXT NOT NULL, task_id TEXT REFERENCES tasks(id), correlation_id TEXT,
+            started_at TEXT NOT NULL, timeout_seconds REAL NOT NULL,
+            PRIMARY KEY(project_id, agent_id))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS project_context (
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            key TEXT NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL, value TEXT NOT NULL,
+            capabilities TEXT NOT NULL, source_task_id TEXT REFERENCES tasks(id), updated_at TEXT NOT NULL,
+            PRIMARY KEY(project_id, key))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS task_dependencies (
+            task_id TEXT NOT NULL REFERENCES tasks(id), depends_on_id TEXT NOT NULL REFERENCES tasks(id),
+            PRIMARY KEY(task_id, depends_on_id), CHECK(task_id != depends_on_id))''')
+        db.execute('PRAGMA user_version = 3')
 
 
 def utcnow():

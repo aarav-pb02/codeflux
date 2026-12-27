@@ -38,8 +38,8 @@ test('empty state, health, simulations and future availability', async () => {
   expect(await screen.findByText('Your next idea belongs here')).toBeVisible()
   expect(screen.getByText('Simulated')).toBeVisible()
   expect(await screen.findByText('Local backend healthy')).toBeVisible()
-  await userEvent.click(screen.getByRole('button', { name: 'Communication' }))
-  expect(screen.getByText('Communication is not available yet')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Files' }))
+  expect(screen.getByText('Files is not available yet')).toBeVisible()
 })
 
 test('create, edit and delete a project through the dashboard', async () => {

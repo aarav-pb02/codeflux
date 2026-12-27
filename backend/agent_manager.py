@@ -51,7 +51,7 @@ class AgentManager:
         return agent_dict(row)
 
     def save(self, db, value: AgentInput, agent_id=None):
-        if agent_id and self.get(db, agent_id)['status'] == 'working':
+        if agent_id and (self.get(db, agent_id)['status'] == 'working' or db.execute("SELECT 1 FROM tasks WHERE agent_id=? AND status='running'", (agent_id,)).fetchone()):
             raise HTTPException(409, 'Cancel the running task before configuring or disabling this agent')
         timestamp = utcnow()
         status = 'disabled' if not value.enabled else 'idle' if value.provider == 'simulated' else 'blocked'

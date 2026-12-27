@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .database import connect, initialize, engine_lease
 from .engine_api import engine_router
+from .communication_api import communication_router
 from .scheduler import Scheduler
 from .message_bus import ActivityBus
 
@@ -69,9 +70,10 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
             finally:
                 await engine.close()
 
-    app = FastAPI(title='Conflux', version='0.2.0', lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title='Codeflux', version='0.3.0', lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.engine = engine
     app.include_router(engine_router(engine))
+    app.include_router(communication_router(engine))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', '[::1]', 'testserver'])
 
     @app.exception_handler(sqlite3.Error)
@@ -109,7 +111,8 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
     def health():
         with connect(database) as db:
             db.execute('SELECT 1').fetchone()
-        return {'status': 'error' if engine.error else 'ok', 'database': 'ok', 'phase': 2, 'engine_error': engine.error}
+        error = engine.error or engine.communication.error
+        return {'status': 'error' if error else 'ok', 'database': 'ok', 'phase': 3, 'engine_error': error}
 
     @app.get('/api/projects', response_model=list[Project])
     def projects():

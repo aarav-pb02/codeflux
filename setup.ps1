@@ -54,5 +54,5 @@ try {
         & npm.cmd run build
         if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed. See the error above.' }
     } finally { Pop-Location }
-    Write-Host 'Conflux is ready. Run .\start.ps1'
+    Write-Host 'Codeflux is ready. Run .\start.ps1'
 } finally { Pop-Location }

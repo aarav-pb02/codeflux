@@ -11,6 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from .agent_manager import AgentInput, AgentManager, Capability
 from .database import connect, record_event, utcnow
 from .providers import ProviderAdapter, SimulatedProvider
+from .collaboration import CollaborationOptions
+from .communication import CommunicationBus, MessageInput
+from .dependencies import decorate_dependencies, propagate_failures, set_dependencies
 
 
 class TaskInput(BaseModel):
@@ -23,6 +26,9 @@ class TaskInput(BaseModel):
     duration_seconds: float = Field(default=6, ge=0.2, le=60)
     failure_mode: Literal['none', 'once', 'always'] = 'none'
     max_attempts: int = Field(default=3, ge=1, le=5, strict=True)
+    depends_on: list[str] = Field(default_factory=list, max_length=32)
+    workflow: Literal['standard', 'calculator_backend', 'calculator_frontend', 'calculator_testing'] = 'standard'
+    collaboration: CollaborationOptions = Field(default_factory=CollaborationOptions)
 
 
 class Assignment(BaseModel):
@@ -34,6 +40,8 @@ def task_dict(row):
     result = dict(row)
     result['result'] = json.loads(result['result']) if result['result'] else None
     result['simulated'] = True
+    if 'collaboration' in result:
+        result['collaboration'] = json.loads(result['collaboration'])
     return result
 
 
@@ -51,16 +59,18 @@ class Scheduler:
         self.cancellations: dict[str, asyncio.Event] = {}
         self.stopping = False
         self.error: str | None = None
+        self.communication = CommunicationBus(database, bus)
+        self.context = self.communication.context
 
     def get(self, db, task_id):
         row = db.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone()
         if row is None:
             raise HTTPException(404, 'Task not found')
-        return task_dict(row)
+        return decorate_dependencies(db, [task_dict(row)])[0]
 
     def list(self):
         with connect(self.database) as db:
-            return [task_dict(row) for row in db.execute('SELECT * FROM tasks ORDER BY created_at DESC, id DESC LIMIT 200')]
+            return decorate_dependencies(db, [task_dict(row) for row in db.execute('SELECT * FROM tasks ORDER BY created_at DESC, id DESC LIMIT 200')])
 
     async def start(self):
         with connect(self.database) as db:
@@ -68,9 +78,10 @@ class Scheduler:
             interrupted = db.execute("SELECT id, title, project_id FROM tasks WHERE status='running'").fetchall()
             db.execute("UPDATE tasks SET status='interrupted', error='Server stopped during simulation; retry manually', message='SIMULATED: interrupted by server stop', finished_at=?, updated_at=? WHERE status='running'", (timestamp, timestamp))
             db.execute("UPDATE task_attempts SET status='interrupted', error='Server stopped during simulation; retry manually', finished_at=? WHERE status='running'", (timestamp,))
-            db.execute("UPDATE agents SET status=CASE WHEN enabled=0 THEN 'disabled' WHEN provider!='simulated' THEN 'blocked' ELSE 'idle' END, updated_at=? WHERE status='working'", (timestamp,))
+            db.execute("UPDATE agents SET status=CASE WHEN enabled=0 THEN 'disabled' WHEN provider!='simulated' THEN 'blocked' ELSE 'idle' END, updated_at=? WHERE status IN ('working','blocked')", (timestamp,))
             for task in interrupted:
                 record_event(db, 'task.interrupted', f'SIMULATED: recovered interrupted task: {task["title"]}', task['project_id'])
+        await self.communication.start()
         self.dispatcher = asyncio.create_task(self._loop(), name='conflux-scheduler')
         self.wake.set()
 
@@ -85,9 +96,10 @@ class Scheduler:
             timestamp = utcnow()
             db.execute("UPDATE tasks SET status='interrupted', error='Server stopped during simulation; retry manually', message='SIMULATED: interrupted by server stop', finished_at=?, updated_at=? WHERE status='running'", (timestamp, timestamp))
             db.execute("UPDATE task_attempts SET status='interrupted', error='Server stopped during simulation; retry manually', finished_at=? WHERE status='running'", (timestamp,))
-            db.execute("UPDATE agents SET status='idle', updated_at=? WHERE status='working'", (timestamp,))
+            db.execute("UPDATE agents SET status=CASE WHEN enabled=0 THEN 'disabled' WHEN provider!='simulated' THEN 'blocked' ELSE 'idle' END, updated_at=? WHERE status IN ('working','blocked')", (timestamp,))
         self.jobs.clear()
         self.cancellations.clear()
+        await self.communication.close()
 
     async def changed(self, event=None):
         await self.bus.publish(event or {'type': 'engine.changed', 'simulated': True})
@@ -112,12 +124,24 @@ class Scheduler:
         if value.project_id is not None and not db.execute('SELECT 1 FROM projects WHERE id=?', (value.project_id,)).fetchone():
             raise HTTPException(404, 'Project not found')
         self._validate_assignment(db, value.agent_id, value.capability)
+        if value.workflow != 'standard':
+            expected = value.workflow.removeprefix('calculator_')
+            if value.project_id is None or value.agent_id is None or value.capability != ('testing' if expected == 'testing' else expected):
+                raise HTTPException(422, 'Calculator workflows require a project, explicit capable agent and matching capability')
+            if expected != 'testing' and (not value.collaboration.peer_agent_id or value.collaboration.peer_agent_id == value.agent_id):
+                raise HTTPException(422, 'Calculator request/reply requires a distinct project peer agent')
+            if value.collaboration.peer_agent_id:
+                self.communication.participant(db, value.project_id, value.collaboration.peer_agent_id)
         task_id, timestamp = str(uuid4()), utcnow()
         db.execute('''INSERT INTO tasks (id, project_id, title, prompt, capability, requested_agent_id,
                    status, max_attempts, duration_seconds, failure_mode, created_at, updated_at, message)
                    VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 'SIMULATED: waiting for a matching available agent')''',
                    (task_id, value.project_id, value.title, value.prompt, value.capability, value.agent_id,
                     value.max_attempts, value.duration_seconds, value.failure_mode, timestamp, timestamp))
+        db.execute('UPDATE tasks SET workflow=?, collaboration=? WHERE id=?', (value.workflow, value.collaboration.model_dump_json(), task_id))
+        set_dependencies(db, task_id, value.project_id, value.depends_on)
+        if value.project_id and value.agent_id:
+            db.execute('INSERT OR IGNORE INTO project_agents VALUES (?,?)', (value.project_id, value.agent_id))
         record_event(db, 'task.queued', f'SIMULATED: queued {value.title}', value.project_id)
         return self.get(db, task_id)
 
@@ -178,6 +202,8 @@ class Scheduler:
                         raise HTTPException(409, 'Only failed, cancelled or interrupted tasks can be retried')
                     if task['attempts'] >= task['max_attempts']:
                         raise HTTPException(409, 'Maximum attempts reached; no automatic retries are performed')
+                    if any(dep['status'] in ('failed', 'cancelled', 'interrupted') for dep in task['dependencies']):
+                        raise HTTPException(409, 'Complete or retry failed prerequisites before retrying this task')
                     db.execute("UPDATE tasks SET status='queued', progress=0, agent_id=NULL, result=NULL, error=NULL, started_at=NULL, finished_at=NULL, message='SIMULATED: manual retry queued', updated_at=? WHERE id=?", (timestamp, task_id))
                 elif action in ('assign', 'start'):
                     if task['status'] != 'queued':
@@ -185,6 +211,8 @@ class Scheduler:
                     if action == 'assign':
                         self._validate_assignment(db, agent_id, task['capability'])
                         db.execute('UPDATE tasks SET requested_agent_id=?, updated_at=? WHERE id=?', (agent_id, timestamp, task_id))
+                        if task['project_id'] and agent_id:
+                            db.execute('INSERT OR IGNORE INTO project_agents VALUES (?,?)', (task['project_id'], agent_id))
                 event = record_event(db, f'task.{action}', f'SIMULATED: {action} {task["title"]}', task['project_id'])
                 result = self.get(db, task_id)
             if action == 'cancel' and task_id in self.cancellations:
@@ -194,6 +222,18 @@ class Scheduler:
             await asyncio.gather(cancelled_job, return_exceptions=True)
         self.wake.set()
         await self.changed(event)
+        return result
+
+    async def dependencies(self, task_id, prerequisites):
+        async with self.lock:
+            with connect(self.database) as db:
+                task = self.get(db, task_id)
+                if task['status'] != 'queued':
+                    raise HTTPException(409, 'Only queued task dependencies can be changed')
+                set_dependencies(db, task_id, task['project_id'], prerequisites)
+                result = self.get(db, task_id)
+        self.wake.set()
+        await self.changed()
         return result
 
     async def _loop(self):
@@ -217,12 +257,16 @@ class Scheduler:
             if self.stopping:
                 return
             with connect(self.database) as db:
+                events.extend(propagate_failures(db))
                 agents = self.agents.list(db)
                 for row in db.execute("SELECT * FROM tasks WHERE status='queued' ORDER BY created_at, id").fetchall():
                     if len(self.jobs) + len(claimed) >= self.concurrency:
                         break
-                    task = task_dict(row)
+                    task = self.get(db, row['id'])
                     if task['id'] in self.jobs:
+                        continue
+                    if any(dep['status'] != 'completed' for dep in task['dependencies']):
+                        db.execute("UPDATE tasks SET message='SIMULATED: waiting for prerequisites' WHERE id=?", (task['id'],))
                         continue
                     agent = next((a for a in agents if a['enabled'] and a['status'] in ('idle', 'failed')
                                   and a['provider'] == 'simulated' and self.provider.availability()[0]
@@ -236,6 +280,8 @@ class Scheduler:
                     if not claim.rowcount:
                         continue
                     db.execute("UPDATE agents SET status='working', updated_at=? WHERE id=?", (timestamp, agent['id']))
+                    if task['project_id']:
+                        db.execute('INSERT OR IGNORE INTO project_agents VALUES (?,?)', (task['project_id'], agent['id']))
                     agent['status'] = 'working'
                     task = self.get(db, task['id'])
                     db.execute("INSERT INTO task_attempts (task_id, attempt, agent_id, status, started_at) VALUES (?, ?, ?, 'running', ?)",
@@ -251,8 +297,11 @@ class Scheduler:
 
     async def _run(self, task):
         task_id = task['id']
+        channel = self.communication.channel(task['project_id'], task['agent_id'], task_id, self.cancellations[task_id]) if task['project_id'] else None
+        progress_root = None
 
         async def progress(value, message):
+            nonlocal progress_root
             async with self.lock:
                 with connect(self.database) as db:
                     updated = db.execute("UPDATE tasks SET progress=?, message=?, updated_at=? WHERE id=? AND status='running' AND attempts=?",
@@ -260,10 +309,23 @@ class Scheduler:
                     if not updated.rowcount:
                         raise asyncio.CancelledError
             await self.changed({'type': 'task.progress', 'task_id': task_id, 'progress': value, 'simulated': True})
+            if channel is not None:
+                posted = await channel.send('user', f'{task["title"]}: {value}% — {message}', 'progress', progress_root, f'progress:{task_id}:{task["attempts"]}:{value}')
+                progress_root = posted['correlation_id']
 
         status, result, error = 'completed', None, None
         try:
-            result = await self.provider.execute(task, progress, self.cancellations[task_id])
+            context = {'entries': [], 'handoffs': [], 'prerequisite_results': []}
+            if channel is not None:
+                with connect(self.database) as db:
+                    context.update(self.context.read(db, task['project_id'], task['capability'], task['depends_on']))
+                    prerequisites = [self.get(db, prerequisite) for prerequisite in task['depends_on']]
+                for prerequisite in prerequisites:
+                    handed = await self.communication.send(task['project_id'], prerequisite['agent_id'], MessageInput(recipient=task['agent_id'], type='handoff', content=json.dumps({'task_id': prerequisite['id'], 'summary': prerequisite['result']['summary'][:700], 'context_key': f'task:{prerequisite["id"]}'}, ensure_ascii=False), idempotency_key=f'handoff:{prerequisite["id"]}:{task_id}:{task["attempts"]}'))
+                    context['handoffs'].append(await channel.receive(3, ['handoff'], handed['correlation_id']))
+                    keys = ('summary', 'contract', 'used_contract', 'request', 'preview_result', 'validation', 'capability')
+                    context['prerequisite_results'].append({'id': prerequisite['id'], 'result': {key: prerequisite['result'][key] for key in keys if key in prerequisite['result']}})
+            result = await self.provider.execute(task, progress, self.cancellations[task_id], communication=channel, context=context)
         except asyncio.CancelledError:
             status = 'interrupted' if self.stopping else 'cancelled'
             error = 'Server stopped during simulation; retry manually' if self.stopping else None
@@ -280,8 +342,10 @@ class Scheduler:
                                    (status, encoded, error, f'SIMULATED: {status}', timestamp, timestamp, task_id))
                         db.execute('UPDATE task_attempts SET status=?, result=?, error=?, finished_at=? WHERE task_id=? AND attempt=?',
                                    (status, encoded, error, timestamp, task_id, task['attempts']))
+                        if status == 'completed' and current['project_id']:
+                            self.context.put(db, current['project_id'], f'task:{task_id}', 'task_result', result['summary'], {'summary': result['summary']}, [task['capability']], task_id)
                         record_event(db, f'task.{status}', f'SIMULATED: {task["title"]} {status}' + (f': {error}' if error else ''), task['project_id'])
-                    db.execute("UPDATE agents SET status=?, updated_at=? WHERE id=? AND status='working'",
+                    db.execute("UPDATE agents SET status=?, updated_at=? WHERE id=? AND status IN ('working','blocked')",
                                ('failed' if status == 'failed' else 'idle', utcnow(), task['agent_id']))
                 self.jobs.pop(task_id, None)
                 self.cancellations.pop(task_id, None)

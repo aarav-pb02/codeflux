@@ -1,47 +1,61 @@
-# Conflux
+<p align="center"><img src="docs/assets/banner.svg" width="100%" alt="Codeflux — Many minds. One mission. Local simulated multi-agent workspace." /></p>
 
-**Many minds. One mission.** A local AI development workspace. This release implements **Phases 1–2**: project management and a functional simulated multi-agent execution engine.
+<p align="center"><strong>Many minds. One mission.</strong><br/>A local development workspace for a connected simulated coding team.</p>
+<p align="center"><a href="#quickstart">Quickstart</a> · <a href="WORKING.md">Working guide</a> · <a href="docs/CONNECTIVITY.md">Connections</a> · <a href="docs/errors/README.md">Error ledger</a> · <a href="MASTER_PROMPT.md">Master prompt</a></p>
 
-## Start on Windows
+## What works today
 
-Prerequisites: Python 3.11+ and Node.js 22.22.2+, 24.15+ (recommended), or 26+, including npm. Internet access is needed for initial dependencies. Run in PowerShell from this directory:
+**Phases 1–3 are implemented. All agents are explicitly simulated.**
+
+| Workspace | Execution | Collaboration |
+|---|---|---|
+| Project CRUD and saved prompts | Four concurrent asyncio workers | Durable project-scoped inboxes |
+| SQLite persistence | Capability-based assignment | Direct messages, broadcasts and replies |
+| Live WebSocket dashboard | Cancel, controlled failure, bounded retry | Questions, timeouts and handoffs |
+| Loading, empty and error states | Results and attempt history | Shared context and task dependencies |
+
+Nova handles frontend simulations, Atlas backend, Iris database and Pulse testing. Real providers remain **unavailable**. The application does not yet edit project files, create Git worktrees, run real AI agents or connect multiple computers.
+
+## Quickstart
+
+Requirements: Windows, Python 3.11+, and Node.js 22.22.2+, 24.15+ (recommended), or 26+, including npm. Initial setup needs package-registry access.
 
 ```powershell
+git clone https://github.com/aarav-pb02/codeflux.git
+Set-Location codeflux
+git switch working_flux
 .\start.ps1
 ```
 
-First launch runs `setup.ps1` automatically. Open **http://127.0.0.1:8000**. FastAPI serves both the production React frontend and API. Stop with Ctrl+C; projects, agents, tasks, attempts and activity persist in `data/conflux.db`. Use `./start.ps1 -Port 8001` if port 8000 is occupied. No global settings are changed by the scripts. After updating an existing checkout, stop the server, run `setup.ps1` to rebuild, then `start.ps1`.
+Open **http://127.0.0.1:8000**. The startup script runs setup automatically when the local environment or frontend build is missing. FastAPI serves the production dashboard and API through this single URL. Stop with Ctrl+C.
 
-For explicit setup or rebuilding after source changes:
+After source changes, stop the app, run `.\setup.ps1`, then `.\start.ps1`. Use `.\start.ps1 -Port 8001` for a different local port. If Python discovery fails, run `.\setup.ps1 -PythonPath C:\path\to\python.exe`.
 
-```powershell
-.\setup.ps1
-# If Python discovery fails:
-.\setup.ps1 -PythonPath C:\path\to\python.exe
-```
+The existing `data/conflux.db` filename is deliberately retained after the Codeflux rename to preserve local data. It is ignored by Git, along with environments, caches, credentials and build output.
 
-If your PowerShell policy blocks scripts, use a process-only invocation: `powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1`. This does not change persistent execution policy.
+## See the collaboration
 
-## Available
+Open **Communication → Run calculator collaboration**. One action creates a project and three cooperating tasks:
 
-- Create, inspect, edit and delete project records, including saved prompts and manual status.
-- Validated API, SQLite transactions, persistent activity log, health checks.
-- WebSocket notifications with automatic reconnect and refresh after reconnect.
-- Responsive dark dashboard with search, loading, empty, error and retry states.
-- Register/configure/enable/disable persistent agents with capability tags and live idle, working, blocked, failed and disabled states. Busy agents must finish or cancel their task before reconfiguration.
-- Nova (frontend), Atlas (backend), Iris (database), Pulse (testing), all explicitly simulated. Real providers are unavailable; selecting one leaves the agent blocked.
-- Create tasks with automatic capability matching or explicit assignment; optional project context, progress, cancellation, bounded manual retries, structured results and retained attempt history.
-- **Tasks → Run simulated demo** creates four tasks atomically and runs them concurrently. Requires four distinct enabled simulated agents covering the default capabilities. Repeated clicks during a demo are rejected.
+1. Atlas defines a calculator API contract from shared context.
+2. Nova requests that contract through the persistent bus and uses the actual reply to construct its request and preview result.
+3. Pulse waits for both prerequisite tasks, consumes their handoffs and validates the contract and result.
 
-**Not implemented:** real AI execution, automatic planning, task dependencies, agent conversations, file access, Git worktrees or approvals. Future navigation sections explain their intended phase. Setting a project active does not execute anything. Deleting a project retains its task/attempt history as standalone tasks; retained activity may still contain its name.
+<p align="center"><img src="docs/assets/collaboration.gif" width="100%" alt="Illustrative animation of the contract request, reply and prerequisite handoff flow." /></p>
 
-## Execution behavior
+The GIF is an **illustration**, not a recording. The workflow itself runs in the application. An automated test alters a delivered reply and proves that Nova changes its request and Pulse rejects the mismatch. The demo validates simulated data; it does not deploy a calculator API.
 
-Creating a task queues it immediately. The scheduler runs at most four tasks concurrently and one per agent. Explicit assignments must match capabilities; disabled, unavailable or busy agents leave work queued. Queued assignments can be changed. Durations are 0.2–60 seconds; controlled failure modes are none, first attempt only, or every attempt. Retry is manual, only for failed/cancelled/interrupted tasks, with 1–5 total attempts (default 3). Previous errors/results remain in attempt history. Simulation returns structured descriptions and never creates project files or actually runs tests on a project.
+For the independent four-worker demo, open **Tasks → Run simulated demo**. User instructions submitted on Communication are retained for the agent's next project task and influence its simulated result.
 
-Startup performs an additive, transactional schema migration that preserves Phase 1 data. Pending work resumes; previously running work becomes interrupted and requires manual retry. An OS-backed database ownership lock prevents multiple local engines from recovering or executing the same queue. Use **one Uvicorn worker**, without reload. Engine errors are visible in `/api/health`. Task lists show the latest 200 records; full history stays in SQLite.
+## How the connections work
 
-## Verify
+**There is no PC-to-PC runtime connection in this release.** The browser, FastAPI, simulated agents and SQLite run on the same computer. HTTP carries commands, WebSockets notify the dashboard, and the internal message bus coordinates the simulated workers.
+
+![One-computer Codeflux architecture](docs/assets/architecture.svg)
+
+GitHub transfers source code between developers; it is not the agent network or a shared database. Another PC running its own checkout has its own independent state. Read [CONNECTIVITY.md](docs/CONNECTIVITY.md) for production and development paths, ports and isolation boundaries.
+
+## Verification
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -51,14 +65,24 @@ npm run build
 Pop-Location
 ```
 
-Backend tests cover Phase 1 CRUD plus capability matching, concurrent execution/limits, cancellation, controlled failures, retry limits/races, attempt history, migration, restart recovery, ownership locking and WebSocket progress. Frontend tests cover project/agent/task management, errors, search, demo, progress, retry controls, results/history and keyboard behavior. Tests use isolated databases and mocked frontend transport; live browser and transport checks are recorded in PROGRESS.md.
+The last completed Phase 3 verification was **84 backend tests, 21 frontend tests and a successful production build**. Live browser, HTTP, WebSocket, migration and actual server-restart checks also passed. The packaging/branding verification for this publication is recorded in [PROGRESS.md](PROGRESS.md); counts are never inferred from illustrations or badges.
 
-## API and structure
+## Documentation map
 
-`GET /api/health`, `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/{id}`, `GET /api/activity`, `GET/POST /api/agents`, `PATCH /api/agents/{id}`, `GET /api/providers`, `GET/POST /api/tasks`, `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}/assignment`, `POST /api/tasks/{id}/{start|cancel|retry}`, `POST /api/demo`, `WS /ws/activity`. Machine-readable API schema: `/openapi.json`. CDN-dependent documentation viewers are disabled. Activity returns the latest 100 events, newest first; all events remain in SQLite.
+| Document | Purpose |
+|---|---|
+| [WORKING.md](WORKING.md) | Start, develop, test, back up and troubleshoot |
+| [PROGRESS.md](PROGRESS.md) | Concise persistent context and actual verification results |
+| [MASTER_PROMPT.md](MASTER_PROMPT.md) | Reusable instructions for controlled future updates |
+| [Technical reference](docs/TECHNICAL.md) | Full API, runtime limits and module responsibilities |
+| [Connectivity](docs/CONNECTIVITY.md) | Accurate one-computer connection model |
+| [Error ledger](docs/errors/README.md) | One file per recorded issue, fix or known warning |
+| [Visual sources](docs/assets/README.md) | Editable SVGs and reproducible illustrative animation |
 
-`backend/main.py` handles project HTTP and application wiring; `database.py` owns storage/migrations/ownership; `message_bus.py` broadcasts dashboard activity only; `agent_manager.py` owns registration/configuration; `scheduler.py` manages task lifecycle and concurrency; `providers.py` defines the availability/execution/cancellation/progress/error contract and simulated adapter; `engine_api.py` exposes engine controls. `frontend/src` contains the React dashboard and API client. Orchestration, agent-to-agent messaging and workspace access remain deferred.
+## Branches and scope
 
-The server binds to `127.0.0.1`. Browser mutations and sockets enforce the same local origin, with no permissive CORS. This is a single-user local tool without authentication; do not expose it through a public proxy. No user-supplied filesystem paths are accepted, no subprocess agents run, and no provider credentials are collected. Avoid placing secrets in prompts; project context is stored unencrypted locally.
+`main` is the published baseline; `working_flux` is the requested development branch. Start changes on `working_flux`, run the full checks, and review the diff before publishing. The initial Codeflux publication places the same verified snapshot on both branches.
 
-For frontend development, run the backend with `start.ps1` and `npm run dev` in `frontend` in a second terminal. Vite proxies API and WebSocket traffic. Production requires only the single FastAPI URL.
+The previous repository name was `coneflux`; the application was formerly called Conflux. Historical issue notes retain those names where necessary to describe actual errors. Repository retirement status is recorded in PROGRESS.md.
+
+This is a single-user localhost application without authentication. Do not expose it through a public proxy. No credentials are collected; avoid putting secrets in prompts because local project data is unencrypted. Workspace isolation, real integrations and distributed operation are not implied by this release. **Phase 4 requires separate approval.**
