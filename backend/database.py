@@ -23,7 +23,7 @@ def initialize(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as db:
         db.execute('PRAGMA journal_mode = WAL')
-        if db.execute('PRAGMA user_version').fetchone()[0] > 3:
+        if db.execute('PRAGMA user_version').fetchone()[0] > 5:
             raise RuntimeError('Database schema is newer than this version of Conflux')
         db.execute('BEGIN IMMEDIATE')
         db.execute('''CREATE TABLE IF NOT EXISTS projects (
@@ -91,7 +91,39 @@ def initialize(path: Path):
         db.execute('''CREATE TABLE IF NOT EXISTS task_dependencies (
             task_id TEXT NOT NULL REFERENCES tasks(id), depends_on_id TEXT NOT NULL REFERENCES tasks(id),
             PRIMARY KEY(task_id, depends_on_id), CHECK(task_id != depends_on_id))''')
-        db.execute('PRAGMA user_version = 3')
+        if 'file_changes' not in columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN file_changes TEXT NOT NULL DEFAULT '[]'")
+        if 'auto_submit' not in columns:
+            db.execute('ALTER TABLE tasks ADD COLUMN auto_submit INTEGER NOT NULL DEFAULT 0')
+        db.execute('''CREATE TABLE IF NOT EXISTS repositories (
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id),
+            path TEXT NOT NULL, git_dir TEXT NOT NULL, base_branch TEXT NOT NULL,
+            integration_branch TEXT NOT NULL, initial_head TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS workspaces (
+            id TEXT PRIMARY KEY, repository_id TEXT NOT NULL REFERENCES repositories(id),
+            task_id TEXT NOT NULL REFERENCES tasks(id), agent_id TEXT NOT NULL REFERENCES agents(id),
+            attempt INTEGER NOT NULL, path TEXT NOT NULL UNIQUE, branch TEXT NOT NULL UNIQUE,
+            base_head TEXT NOT NULL, head TEXT NOT NULL, status TEXT NOT NULL, error TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(task_id,attempt))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS contributions (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+            source_head TEXT NOT NULL, target_head TEXT NOT NULL, status TEXT NOT NULL,
+            review_note TEXT NOT NULL DEFAULT '', merge_commit TEXT, error TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+        if 'execution_provider' not in columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN execution_provider TEXT NOT NULL DEFAULT 'simulated'")
+        if 'real_options' not in columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN real_options TEXT NOT NULL DEFAULT '{}'")
+        if 'parent_task_id' not in columns:
+            db.execute('ALTER TABLE tasks ADD COLUMN parent_task_id TEXT REFERENCES tasks(id)')
+        db.execute('''CREATE TABLE IF NOT EXISTS provider_runs (
+            id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), attempt INTEGER NOT NULL,
+            turn INTEGER NOT NULL, provider TEXT NOT NULL, pid INTEGER NOT NULL, status TEXT NOT NULL,
+            started_at TEXT NOT NULL, finished_at TEXT)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS provider_checks (
+            id TEXT PRIMARY KEY, provider TEXT NOT NULL, outcome TEXT NOT NULL, checked_at TEXT NOT NULL)''')
+        db.execute('PRAGMA user_version = 5')
 
 
 def utcnow():

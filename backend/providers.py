@@ -1,5 +1,6 @@
-"""Provider contract. Simulations never invoke a shell, filesystem, or real model."""
+"""Simulated provider using bounded project messaging and assigned file capabilities."""
 import asyncio
+import json
 from typing import Awaitable, Callable, Protocol
 from .collaboration import execute_collaboration
 
@@ -12,7 +13,7 @@ class ProviderError(Exception):
 
 class ProviderAdapter(Protocol):
     def availability(self) -> tuple[bool, str]: ...
-    async def execute(self, task: dict, progress: Progress, cancelled: asyncio.Event, communication=None, context=None) -> dict: ...
+    async def execute(self, task: dict, progress: Progress, cancelled: asyncio.Event, communication=None, context=None, workspace=None) -> dict: ...
     async def cancel(self, cancelled: asyncio.Event) -> None: ...
 
 
@@ -23,7 +24,7 @@ class SimulatedProvider:
     async def cancel(self, cancelled):
         cancelled.set()
 
-    async def execute(self, task, progress, cancelled, communication=None, context=None):
+    async def execute(self, task, progress, cancelled, communication=None, context=None, workspace=None):
         received = []
 
         async def receive_instructions():
@@ -45,6 +46,19 @@ class SimulatedProvider:
             extra = await execute_collaboration(task, communication, context or {}, cancelled, progress)
         except TimeoutError as error:
             raise ProviderError(f'Communication timeout: {error}') from error
+        changed_files = []
+        if workspace is not None:
+            from .workspace_demo import CALCULATOR
+            files = {item['path']: item for item in task.get('file_changes', [])}
+            if task['workflow'] == 'calculator_backend':
+                files.update({'backend/contract.json': {'content': json.dumps(extra['contract'], indent=2)}, 'backend/calculator.py': {'content': CALCULATOR}})
+            elif task['workflow'] == 'calculator_frontend':
+                files.update({'frontend/client.json': {'content': json.dumps(extra, indent=2)}, 'frontend/index.html': {'content': f'<!doctype html><html lang="en"><meta charset="utf-8"><title>Calculator workspace demo</title><h1>Calculator</h1><p>Contract endpoint: {extra["used_contract"]["endpoint"]}</p></html>\n'}})
+            for path, change in files.items():
+                if cancelled.is_set():
+                    raise asyncio.CancelledError
+                await workspace.write(path, change.get('content', ''), change.get('action') == 'delete')
+                changed_files.append(path)
         steps = ['Inspecting simulated requirements', 'Preparing simulated approach',
                  'Simulating implementation', 'Checking simulated output', 'Finalizing simulated result']
         for index, step in enumerate(steps, 1):
@@ -62,15 +76,21 @@ class SimulatedProvider:
         summary = f'Simulated {task["capability"]} task completed: {task["title"]}'
         if received:
             summary += f' | Applied received instruction: {received[-1]["content"][:160]}'
+        contribution = None
+        if workspace is not None and task.get('auto_submit') and changed_files:
+            if cancelled.is_set():
+                raise asyncio.CancelledError
+            committed = await workspace.commit(f'Simulated {task["capability"]} task {task["id"]}\n')
+            contribution = await workspace.submit(committed['head'])
         return {'simulated': True, 'summary': summary,
                 'capability': task['capability'], 'agent_id': task['agent_id'], 'attempt': task['attempts'],
-                'steps': steps, 'files_changed': [], 'received_messages': received,
+                'steps': steps, 'files_changed': changed_files, 'workspace_id': workspace.id if workspace else None, 'contribution_id': contribution['id'] if contribution else None, 'received_messages': received,
                 'context_keys': [entry['key'] for entry in (context or {}).get('entries', [])],
                 'handoff_message_ids': [message['id'] for message in (context or {}).get('handoffs', [])],
-                'note': 'Simulation only; no project files or real providers were used.', **extra}
+                'note': 'Simulated agent; actual assigned-worktree files changed.' if changed_files else 'Simulation only; no files changed.', **extra}
 
 
 def provider_availability():
     return [{'id': 'simulated', 'available': True, 'reason': 'Local simulation'},
-            *[{'id': name, 'available': False, 'reason': 'Not integrated; unavailable in Phase 3'}
+            *[{'id': name, 'available': False, 'reason': 'Not integrated; unavailable in Phase 4'}
               for name in ('codex', 'claude', 'antigravity', 'freebuff')]]

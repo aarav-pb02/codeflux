@@ -70,4 +70,18 @@ The complete historical ledger is [docs/errors/README.md](docs/errors/README.md)
 
 Edit `docs/assets/banner.svg` and `architecture.svg` directly. `scripts/render_docs_assets.py` creates the illustrative GIF using Pillow 13 in an optional isolated environment. The app itself does not require Pillow. UI motion respects reduced-motion settings. Use actual browser screenshots for product screenshots and label diagrams/animations as illustrations.
 
-Use [MASTER_PROMPT.md](MASTER_PROMPT.md) for the next authorized task. It does not grant approval for Phase 4, real providers, remote networking, destructive operations or repository deletion.
+Use [MASTER_PROMPT.md](MASTER_PROMPT.md) for the next authorized task. It does not grant approval for Phase 6, real providers, remote networking, destructive operations or repository deletion.
+
+## Phase 4 operations
+
+Use `.\start.ps1 -RepositoryRoot 'C:\projects'` to authorize additional local repository directories for this process. Select the project and consent to its repository in **Files**. New assignments receive isolated worktrees. The task form accepts explicit bounded file changes; auto-submit never approves or merges.
+
+On **Git changes**, inspect actual committed diffs, approve a source/target snapshot, then merge separately into the dedicated integration branch. A changed target requires fresh approval. Conflicts leave target files/refs untouched. Failed/rejected/cancelled work is retained. Read [WORKSPACES.md](docs/WORKSPACES.md) for the actual demo, restrictions and recovery/backup requirements. Git metadata and linked worktrees must be backed up alongside SQLite, with the app stopped. The original branch/index/uncommitted files are preserved; there is no automatic original-branch integration or cleanup.
+
+## Actual CLI agents (Phase 5)
+
+Use Agents/Settings to detect providers, then register a real Codex or Claude agent. Existing Codex ChatGPT authentication is reused; never copy auth files/tokens into the app. Select a repository-bound project and matching execution provider in the task form. Refresh provider detection after manual installation/login. The real collaboration action and each provider's limits/setup are documented in [PROVIDERS.md](docs/PROVIDERS.md).
+
+Real CLI work is brokered through validated public JSON actions and existing worktree/approval controls. Inspect task result/process history and delegated task IDs. Cancel terminates the contained process tree; disconnected or interrupted tasks require bounded manual retry. Keep previous worktrees; retry context does not silently overwrite the original workspace. Do not run arbitrary generated programs without reviewing them. The actual generated calculator code/tests were inspected and tested separately during validation.
+
+The offline pytest suite deliberately replaces provider discovery and model responses with test fixtures; it never makes paid requests. It verifies protocol and lifecycle behavior. Actual two-agent and disconnect/restart evidence is separate in [VALIDATION_PHASE5.md](docs/VALIDATION_PHASE5.md). No Claude/freebuff success is inferred from those fixtures. Use process-only PYTHONIOENCODING=utf-8 when Windows console output requires Unicode.

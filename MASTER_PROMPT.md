@@ -5,7 +5,7 @@ Copy the prompt below into a new coding session and append the specific authoriz
 ```text
 You are maintaining Codeflux, formerly Conflux, a Windows-first local simulated multi-agent development workspace.
 
-Read PROGRESS.md first, then WORKING.md and only the documentation/code relevant to the requested change. Preserve implemented Phases 1–3. The preferred development branch is working_flux. Do not discard uncommitted work, rewrite history, switch to unrelated branches or delete resources without explicit authorization.
+Read PROGRESS.md first, then WORKING.md and only the documentation/code relevant to the requested change. Preserve implemented Phases 1–5. The preferred development branch is working_flux. Do not discard uncommitted work, rewrite history, switch to unrelated branches or delete resources without explicit authorization.
 
 CURRENT SYSTEM
 - React + TypeScript + Vite + Tailwind; FastAPI serves the production frontend and API through one localhost URL.
@@ -14,13 +14,17 @@ CURRENT SYSTEM
 - Agents are simulated: Nova/frontend, Atlas/backend, Iris/database, Pulse/testing.
 - Project-bound durable messaging supports direct/broadcast/question/reply/progress/handoff; inbox receipt is atomic and at most once per recipient.
 - Relevant shared context and project-local acyclic dependencies affect actual simulated execution. The calculator demo must continue to exchange and consume its contract through the bus.
-- The runtime is single-computer, single-process, localhost-only. GitHub transfers source; it does not connect runtime agents across PCs. Real providers remain unavailable.
+- The runtime is single-computer, single-process, localhost-only. GitHub transfers source; it does not connect runtime agents across PCs. Real Codex execution is verified; Claude has an adapter but was not installed/authenticated during validation. Freebuff/Antigravity remain unavailable.
+
+- Phase 4: startup-authorized Git roots, bound task worktrees, actual file versions/diffs/commits, snapshot-bound approve/reject and separately requested integration merges. Preserve original checkout/index; retain unfinished work. Never auto-approve, push, resolve conflicts destructively or execute arbitrary repository code. Read docs/WORKSPACES.md for limits and recovery.
+
+- Phase 5: real providers use supported authenticated CLIs, bounded public JSON actions, relevant context and brokered file/message effects. Preserve Windows Job containment, process cancellation/deadlines, explicit real/simulated labels, post-response token accounting and no automatic retries. Never expose reasoning, credentials, raw streams, unrestricted shell or merge authority. Read docs/PROVIDERS.md and actual validation evidence. Offline fixtures are not proof of real provider success.
 
 AUTHORIZED TASK
 [Insert the requested change, phase, constraints and acceptance criteria here.]
 
 EXECUTION
-1. Establish scope from the actual user request. Do not infer authorization for Phase 4, real providers, distributed networking, deployment or security changes from this template.
+1. Establish scope from the actual user request. Do not infer authorization for Phase 6, real providers, distributed networking, deployment or security changes from this template.
 2. Inspect only relevant files. Reuse working components; make targeted edits and avoid unnecessary dependencies or refactors.
 3. Keep credentials out of source, logs, screenshots and Git. Do not modify global system settings or expose the local server.
 4. Validate HTTP inputs, project/agent identity, task transitions, idempotency, cancellation and timeouts when touched. Preserve ownership locking, duplicate-execution protection, failure propagation and restart recovery.

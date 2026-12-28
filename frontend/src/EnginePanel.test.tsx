@@ -11,7 +11,7 @@ let failure: string
 const makeTask = (changes: Partial<Task> = {}): Task => ({ id: 't1', title: 'Test mission', prompt: 'Saved instructions', capability: 'frontend', project_id: null, requested_agent_id: null, agent_id: 'nova', status: 'running', progress: 20, message: 'SIMULATED: preparing', error: null, result: null, attempts: 1, max_attempts: 3, duration_seconds: 6, failure_mode: 'none', created_at: '2026-01-01', started_at: '2026-01-01', finished_at: null, ...changes })
 const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
   if (failure) return { ok: false, status: 409, json: async () => ({ detail: failure }) }
-  let result: unknown = {}
+  let result: unknown = url === '/api/providers' ? [] : {}
   const body = options?.body ? JSON.parse(options.body as string) : {}
   if (url === '/api/agents') { const agent: Agent = { id: 'custom', ...body, status: body.enabled ? 'idle' : 'disabled', simulated: true }; agents = [...agents, agent]; result = agent }
   else if (url.startsWith('/api/agents/')) { agents = agents.map(a => a.id === url.split('/')[3] ? { ...a, ...body, status: body.enabled === false ? 'disabled' : 'idle' } : a); result = agents[0] }
@@ -31,6 +31,21 @@ function Wrapper({ view }: { view: 'Agents' | 'Tasks' }) {
   const [data, setData] = useState({ agents, tasks })
   return <EnginePanel view={view} {...data} projects={[]} refresh={async () => { setData({ agents: [...agents], tasks: [...tasks] }) }}/>
 }
+
+test('real task form sends explicit provider and bounded execution options',async()=>{
+  render(<Wrapper view="Tasks"/>)
+  await userEvent.click(screen.getByRole('button',{name:'New task'}))
+  await userEvent.selectOptions(screen.getByLabelText('Execution provider'),'codex')
+  const form=within(screen.getByRole('form',{name:'New real CLI task'}))
+  fireEvent.change(form.getByLabelText('Task title'),{target:{value:'Real code task'}})
+  fireEvent.change(form.getByLabelText('Maximum CLI turns'),{target:{value:'3'}})
+  await userEvent.click(form.getByRole('button',{name:'Create & queue task'}))
+  expect(fetchMock).toHaveBeenCalledWith('/api/tasks',expect.objectContaining({method:'POST',body:expect.stringContaining('"execution_provider":"codex"')}))
+  const call=fetchMock.mock.calls.find(([url])=>url==='/api/tasks')!
+  const body=JSON.parse(call[1]!.body as string)
+  expect(body.real_options).toEqual({max_turns:3,max_tokens:100000,timeout_seconds:300})
+  expect(body.file_changes).toEqual([])
+})
 
 test('register, configure, disable and enable agents', async () => {
   const user = userEvent.setup()

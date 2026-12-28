@@ -1,61 +1,94 @@
-<p align="center"><img src="docs/assets/banner.svg" width="100%" alt="Codeflux — Many minds. One mission. Local simulated multi-agent workspace." /></p>
+<p align="center"><img src="assets/logo.svg" width="96" alt="CodeFlux logo"></p>
+<h1 align="center">CodeFlux</h1>
+<p align="center"><strong>Many minds. One mission.</strong><br>Coordinate local coding agents, inspect their work, and approve Git contributions from one dashboard.</p>
+<p align="center">
+  <a href="https://github.com/aarav-pb02/codeflux"><img alt="GitHub repository" src="https://img.shields.io/badge/GitHub-aarav--pb02%2Fcodeflux-181717?logo=github"></a>
+  <img alt="Local first" src="https://img.shields.io/badge/runtime-localhost-4c54d2">
+  <img alt="Phase 5" src="https://img.shields.io/badge/roadmap-Phase%205-4c54d2">
+</p>
 
-<p align="center"><strong>Many minds. One mission.</strong><br/>A local development workspace for a connected simulated coding team.</p>
-<p align="center"><a href="#quickstart">Quickstart</a> · <a href="WORKING.md">Working guide</a> · <a href="docs/CONNECTIVITY.md">Connections</a> · <a href="docs/errors/README.md">Error ledger</a> · <a href="MASTER_PROMPT.md">Master prompt</a></p>
+CodeFlux is a Windows-first, single-computer workspace for coordinating AI-assisted project work. A React dashboard talks to a FastAPI service; SQLite stores projects, tasks and messages; agent work happens in isolated local Git worktrees. Simulated agents are available for predictable demos. Real Codex CLI work is verified. Claude Code has an adapter, but this development environment has no authenticated Claude session, so Codex–Claude collaboration is **not yet verified**.
 
-## What works today
+## What it solves
 
-**Phases 1–3 are implemented. All agents are explicitly simulated.**
+Running coding agents separately makes it hard to track who owns a task, what context they received, which files changed, and whether a contribution is safe to integrate. CodeFlux puts task assignment, project-scoped messages, isolated Git work, live progress and explicit review in one local dashboard. It does not connect computers or silently merge agent work.
 
-| Workspace | Execution | Collaboration |
+## Features
+
+- Project CRUD, persistent SQLite records, health endpoint and live WebSocket activity.
+- Capability-based simulated agent scheduling, concurrency, cancellation and bounded manual retry.
+- Project-bound inboxes, broadcasts, replies, shared context and dependency-aware tasks.
+- Actual local Git worktrees, file diffs, attributed commits and review/approval before merge.
+- Real Codex CLI execution through its existing supported login; a common Codex/Claude adapter interface and provider-status checks.
+- Bounded delegation, validated file/message proposals, progress streaming and process-tree cancellation/recovery.
+- Dark React + TypeScript dashboard built with Vite and Tailwind CSS.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Dashboard | React, TypeScript, Vite, Tailwind CSS |
+| Local API and orchestration | Python, FastAPI, asyncio, WebSockets |
+| Persistence | SQLite with additive schema migrations |
+| Agent work isolation | Local Git branches and worktrees |
+| Real providers | Supported Codex CLI and Claude Code CLI adapters |
+
+## Phase status
+
+| Phase | Delivered | Status |
 |---|---|---|
-| Project CRUD and saved prompts | Four concurrent asyncio workers | Durable project-scoped inboxes |
-| SQLite persistence | Capability-based assignment | Direct messages, broadcasts and replies |
-| Live WebSocket dashboard | Cancel, controlled failure, bounded retry | Questions, timeouts and handoffs |
-| Loading, empty and error states | Results and attempt history | Shared context and task dependencies |
+| 1 — Foundation | Dashboard, FastAPI, SQLite, project CRUD, activity WebSocket, Windows scripts | Complete |
+| 2 — Agent engine | Simulated agents, capability assignment, concurrent tasks, retries | Complete |
+| 3 — Communication | Persistent bus, shared context, dependencies and collaboration demo | Complete |
+| 4 — Workspace safety | Authorized repositories, isolated worktrees, diffs, approvals and local merges | Complete |
+| 5 — Real providers | Codex adapter, bounded CLI turns, recovery and provider detection | Codex verified; Claude adapter implemented |
+| 5.1 — Cross-provider | Real Codex–Claude shared task and recovery validation | Pending Claude authentication and live validation |
 
-Nova handles frontend simulations, Atlas backend, Iris database and Pulse testing. Real providers remain **unavailable**. The application does not yet edit project files, create Git worktrees, run real AI agents or connect multiple computers.
+## Architecture
 
-## Quickstart
+![CodeFlux local architecture](assets/architecture.svg)
 
-Requirements: Windows, Python 3.11+, and Node.js 22.22.2+, 24.15+ (recommended), or 26+, including npm. Initial setup needs package-registry access.
+The dashboard and backend use one loopback-only URL. The scheduler dispatches task work to simulated adapters or a selected real CLI adapter. Agent communication goes through the project-scoped bus; files go to task worktrees; the user reviews contributions before a local integration-branch merge. Authenticated CLI calls reach their providers over the Internet, but that does not expose the CodeFlux server or create a PC-to-PC agent network.
+
+![Agent task, delegation and review workflow](assets/agent-workflow.svg)
+
+![Project-scoped message flow](assets/communication-flow.svg)
+
+See [system architecture](docs/architecture/SYSTEM_ARCHITECTURE.md), [agent communication](docs/architecture/AGENT_COMMUNICATION.md), [task delegation](docs/architecture/TASK_DELEGATION.md), [workspace management](docs/architecture/WORKSPACE_MANAGEMENT.md) and [recovery](docs/architecture/RECOVERY_SYSTEM.md).
+
+### Collaboration illustration
+
+![Illustration of a contract request, reply and prerequisite handoff](docs/assets/collaboration.gif)
+
+This GIF is an illustration of the simulated calculator workflow, not a recording or a real-provider demo. No actual dashboard screenshot is included; the repository does not currently contain a verified screenshot.
+
+## Windows quickstart
+
+Requirements: Windows, Python 3.11+, Git 2.38+ for worktree features, and Node.js 22.22.2+, 24.15+ (recommended), or 26+ with npm. Initial setup needs access to package registries.
 
 ```powershell
-git clone https://github.com/aarav-pb02/codeflux.git
+git clone --branch working_flux https://github.com/aarav-pb02/codeflux.git
 Set-Location codeflux
-git switch working_flux
 .\start.ps1
 ```
 
-Open **http://127.0.0.1:8000**. The startup script runs setup automatically when the local environment or frontend build is missing. FastAPI serves the production dashboard and API through this single URL. Stop with Ctrl+C.
+Open **http://127.0.0.1:8000**. `start.ps1` prepares missing local dependencies/build output and runs FastAPI, which serves the production frontend and API from this one URL. Keep the terminal open; press Ctrl+C there to stop the app. For setup or rebuild after source changes, run `.\setup.ps1` first. Use `.\start.ps1 -Port 8001` if port 8000 is occupied. An optional repository root can be authorized at launch with `.\start.ps1 -RepositoryRoot 'C:\projects'`.
 
-After source changes, stop the app, run `.\setup.ps1`, then `.\start.ps1`. Use `.\start.ps1 -Port 8001` for a different local port. If Python discovery fails, run `.\setup.ps1 -PythonPath C:\path\to\python.exe`.
+The local database remains `data/conflux.db` to preserve prior project data. It and worktree state are ignored by Git. Back up the database, workspace state, and bound repositories together; see [workspace management](docs/WORKSPACES.md).
 
-The existing `data/conflux.db` filename is deliberately retained after the Codeflux rename to preserve local data. It is ignored by Git, along with environments, caches, credentials and build output.
+## Configure and use providers
 
-## See the collaboration
+Open **Agents → Detect & refresh providers**. Codex CLI uses its own existing authenticated session; CodeFlux does not read or copy its credentials. Register a real agent with provider `codex`, add it to the project, and create a task using the **Real Codex CLI** provider. **Tasks → Run REAL collaboration** creates real Codex work and delegated review when configured; it does not claim cross-provider work unless a Claude agent is actually available and succeeds.
 
-Open **Communication → Run calculator collaboration**. One action creates a project and three cooperating tasks:
+Claude Code CLI 2.1.358 is installed in the current development environment but has **no authenticated session**. To authenticate on your own computer, run `claude auth login` and then `claude auth status` in PowerShell; complete sign-in in Claude’s browser flow. Return to CodeFlux and refresh provider detection. Never paste credentials or login codes into prompts. See [provider setup, limits and security](docs/PROVIDERS.md).
 
-1. Atlas defines a calculator API contract from shared context.
-2. Nova requests that contract through the persistent bus and uses the actual reply to construct its request and preview result.
-3. Pulse waits for both prerequisite tasks, consumes their handoffs and validates the contract and result.
+## Workspace and collaboration behavior
 
-<p align="center"><img src="docs/assets/collaboration.gif" width="100%" alt="Illustrative animation of the contract request, reply and prerequisite handoff flow." /></p>
+The scheduler assigns tasks by capability and agent availability. Agents receive bounded project context and relevant inbox items. A real provider can propose structured file edits, messages and bounded delegation; CodeFlux validates and applies edits within its assigned worktree. A model cannot directly approve, merge, push, or run arbitrary shell commands. User approval is required before each contribution is merged into the dedicated local integration branch.
 
-The GIF is an **illustration**, not a recording. The workflow itself runs in the application. An automated test alters a delivered reply and proves that Nova changes its request and Pulse rejects the mismatch. The demo validates simulated data; it does not deploy a calculator API.
+Failed, cancelled and interrupted task work is retained. Disconnects do not trigger an unbounded conversation or automatic retry. Restart recovery marks interrupted runs; a user can explicitly retry into a fresh worktree while the old contribution remains inspectable. Read the [recovery design](docs/architecture/RECOVERY_SYSTEM.md) for details.
 
-For the independent four-worker demo, open **Tasks → Run simulated demo**. User instructions submitted on Communication are retained for the agent's next project task and influence its simulated result.
-
-## How the connections work
-
-**There is no PC-to-PC runtime connection in this release.** The browser, FastAPI, simulated agents and SQLite run on the same computer. HTTP carries commands, WebSockets notify the dashboard, and the internal message bus coordinates the simulated workers.
-
-![One-computer Codeflux architecture](docs/assets/architecture.svg)
-
-GitHub transfers source code between developers; it is not the agent network or a shared database. Another PC running its own checkout has its own independent state. Read [CONNECTIVITY.md](docs/CONNECTIVITY.md) for production and development paths, ports and isolation boundaries.
-
-## Verification
+## Verify
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -65,24 +98,21 @@ npm run build
 Pop-Location
 ```
 
-The last completed Phase 3 verification was **84 backend tests, 21 frontend tests and a successful production build**. Live browser, HTTP, WebSocket, migration and actual server-restart checks also passed. The packaging/branding verification for this publication is recorded in [PROGRESS.md](PROGRESS.md); counts are never inferred from illustrations or badges.
+Verified on Windows/Python 3.14/Node 24: **126 backend tests passed**, **33 frontend tests passed**, and the production frontend build succeeded. The backend suite emits one existing Starlette/httpx deprecation warning. Two real Codex CLI processes completed a shared calculator task through CodeFlux, exchanged a delegated review, and produced contributions that were explicitly merged in a disposable validation repository; all four generated unittest cases passed after integration. Cancellation, forced disconnect and backend-restart recovery were exercised with actual Codex processes. This evidence does **not** establish Codex–Claude collaboration. See [Phase 5 validation details](docs/VALIDATION_PHASE5.md) and the [recorded error index](docs/errors/README.md).
 
-## Documentation map
+## Limitations and roadmap
 
-| Document | Purpose |
-|---|---|
-| [WORKING.md](WORKING.md) | Start, develop, test, back up and troubleshoot |
-| [PROGRESS.md](PROGRESS.md) | Concise persistent context and actual verification results |
-| [MASTER_PROMPT.md](MASTER_PROMPT.md) | Reusable instructions for controlled future updates |
-| [Technical reference](docs/TECHNICAL.md) | Full API, runtime limits and module responsibilities |
-| [Connectivity](docs/CONNECTIVITY.md) | Accurate one-computer connection model |
-| [Error ledger](docs/errors/README.md) | One file per recorded issue, fix or known warning |
-| [Visual sources](docs/assets/README.md) | Editable SVGs and reproducible illustrative animation |
+- One local computer and one loopback-only backend; no distributed agent network or desktop packaging.
+- Claude’s adapter is present, but cross-provider execution is pending successful Claude authentication and real end-to-end validation. Freebuff and Antigravity are unavailable.
+- The application has no user authentication and stores local project data unencrypted. Do not expose it through a public proxy or submit secrets in prompts.
+- Windows is the verified platform. Real CLI token usage is checked after responses, so it is not a hard upstream spend cap.
+- Current integration merges stay local; CodeFlux does not push agent branches to a remote.
+- Next milestone: authenticate Claude, run a real Codex↔Claude task, and verify messages, cancellation, disconnect recovery and result integration before marking Phase 5.1 complete.
 
-## Branches and scope
+## Documentation and contribution
 
-`main` is the published baseline; `working_flux` is the requested development branch. Start changes on `working_flux`, run the full checks, and review the diff before publishing. The initial Codeflux publication places the same verified snapshot on both branches.
+- [Windows setup](docs/setup/WINDOWS_SETUP.md) · [provider setup](docs/setup/PROVIDER_SETUP.md) · [troubleshooting](docs/setup/TROUBLESHOOTING.md)
+- [Phase records](docs/phases/) · [error records](docs/errors/README.md) · [development guide](docs/development/DEVELOPMENT_GUIDE.md)
+- [Working guide](WORKING.md) · [current verified state](PROGRESS.md) · [maintenance prompt](MASTER_PROMPT.md)
 
-The previous repository name was `coneflux`; the application was formerly called Conflux. Historical issue notes retain those names where necessary to describe actual errors. Repository retirement status is recorded in PROGRESS.md.
-
-This is a single-user localhost application without authentication. Do not expose it through a public proxy. No credentials are collected; avoid putting secrets in prompts because local project data is unencrypted. Workspace isolation, real integrations and distributed operation are not implied by this release. **Phase 4 requires separate approval.**
+Contributions are welcome on `working_flux`. Follow [CONTRIBUTING.md](docs/development/CONTRIBUTING.md), run the checks above, and describe observable behavior and limitations. No `LICENSE` file is present, so this repository does not currently state an open-source license; ask the maintainers before redistributing it under assumed terms.

@@ -44,3 +44,11 @@ The `codeflux` repository contains application source and documentation. `main` 
 ## Future multi-PC support
 
 Remote execution is not implemented or authorized by this document. It would require an explicit future scope and security design covering authentication, authorization, secure transport, resource ownership, distributed job/delivery semantics and recovery. Do not expose the current unauthenticated localhost server by changing the bind address or forwarding its port.
+
+## Local Git isolation (Phase 4)
+
+FastAPI now launches bounded Git subprocesses on the same computer. Authorized repositories retain Git objects/refs and worktree administrative metadata; actual agent files live in managed per-task worktrees under data/workspace-state. Worktrees share local Git objects, not working files. The existing bus carries the calculator contract; WebSockets announce workspace/review changes. Approved merges only advance a dedicated local integration branch. No fetch, push, SSH, PC-to-PC link or provider connection is added. See [WORKSPACES.md](WORKSPACES.md).
+
+## Authenticated provider requests (Phase 5)
+
+The app remains single-computer/localhost-only. Actual Codex/Claude CLI subprocesses make their normal authenticated outbound requests to their supported provider; provider access therefore needs Internet connectivity and account permission/quota. This is distinct from exposing the Conflux HTTP server or connecting PCs. Existing CLI authentication stays with the CLI. Relevant code/context leaves the machine as part of an authorized real task; local Git operations still never push/fetch. Models cannot access Conflux's Git approval API directly. See [PROVIDERS.md](PROVIDERS.md).

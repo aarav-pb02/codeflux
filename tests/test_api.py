@@ -15,7 +15,7 @@ def client(tmp_path):
 
 
 def test_health_empty_and_simulations(client):
-    assert client.get('/api/health').json() == {'status': 'ok', 'database': 'ok', 'phase': 3, 'engine_error': None}
+    assert client.get('/api/health').json() == {'status': 'ok', 'database': 'ok', 'phase': 5, 'engine_error': None}
     assert client.get('/api/projects').json() == []
     assert client.get('/api/activity').json() == []
     agents = client.get('/api/agents').json()

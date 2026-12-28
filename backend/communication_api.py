@@ -32,10 +32,10 @@ def communication_router(engine):
             with connect(engine.database) as db:
                 require_project(db, project_id)
                 agent = engine.agents.get(db, value.agent_id)
-                if agent['provider'] != 'simulated':
-                    raise HTTPException(409, 'Only simulated agents can join project communication')
+                if agent['provider'] != 'simulated' and not engine.providers.available(agent['provider']):
+                    raise HTTPException(409, 'Provider unavailable/unauthenticated; detect providers before adding this agent')
                 db.execute('INSERT OR IGNORE INTO project_agents VALUES (?,?)', (project_id, value.agent_id))
-        await engine.changed({'type': 'communication.membership', 'project_id': project_id, 'simulated': True})
+        await engine.changed({'type': 'communication.membership', 'project_id': project_id, 'simulated': agent['provider'] == 'simulated'})
         return {'project_id': project_id, 'agent_id': value.agent_id}
 
     @router.get('/messages')

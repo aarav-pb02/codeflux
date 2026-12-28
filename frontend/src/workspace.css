@@ -1,0 +1,34 @@
+.workspace-panel { min-width: 0; }
+.workspace-panel input:not([type=checkbox]), .workspace-panel textarea, .workspace-panel select { background: #111219; border: 1px solid #373946; border-radius: 5px; color: #e1e0ed; padding: 9px; font: inherit; max-width: 100%; }
+.workspace-panel input:focus, .workspace-panel textarea:focus, .workspace-panel select:focus { outline: 1px solid #8c80de; }
+.workspace-panel h3 { font-size: 13px; }
+.workspace-policy { padding: 16px; margin-bottom: 16px; }
+.workspace-policy summary, .repository-summary summary { cursor: pointer; color: #b8b7d3; }
+.workspace-policy p { margin: 10px 0; }
+.workspace-policy code, .repository-summary code { display: block; overflow-wrap: anywhere; margin: 6px 0; font-size: 11px; color: #aaa8c3; }
+.workspace-project { display: flex; gap: 12px; align-items: center; margin: 18px 0; }
+.workspace-project select { max-width: 440px; flex: 1; }
+.repository-summary { padding: 18px; display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.repository-summary > div { min-width: 0; }
+.repository-summary strong, .repository-summary small { overflow-wrap: anywhere; }
+.workspace-layout { display: grid; grid-template-columns: minmax(200px, 270px) minmax(0, 1fr); gap: 16px; margin-top: 18px; align-items: start; }
+.workspace-list, .workspace-editor, .contribution-review, .integrated-files { padding: 18px; min-width: 0; }
+.workspace-list h3, .workspace-editor h3, .contribution-review h3 { margin: 0 0 16px; }
+.workspace-option { display: flex; flex-direction: column; gap: 7px; padding: 12px; width: 100%; text-align: left; background: transparent; border: 1px solid #292b36; border-radius: 8px; margin-bottom: 9px; overflow-wrap: anywhere; }
+.workspace-option:hover, .workspace-option.selected { background: #20202e; border-color: #57518b; }
+.workspace-option small, .workspace-option span { font-size: 11px; color: #9695ac; }
+.workspace-editor h4, .contribution-review h4, .integrated-files h4 { margin: 18px 0 10px; overflow-wrap: anywhere; }
+.workspace-path { display: block; font-size: 11px; overflow-wrap: anywhere; color: #9695ac; }
+.file-buttons { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 14px 0; max-height: 280px; overflow: auto; }
+.file-buttons button { text-align: left; overflow-wrap: anywhere; max-width: 100%; gap: 10px; }
+.file-buttons .active-file { color: #c2baff; }
+.workspace-panel .engine-actions { flex-wrap: wrap; margin: 12px 0; }
+.workspace-panel label:not(.checkbox-label) { display: flex; flex-direction: column; gap: 8px; }
+.workspace-panel label.workspace-project { flex-direction: row; }
+.code-editor, .git-diff, .integrated-files pre { font: 12px/1.7 Consolas, 'Cascadia Code', monospace; width: 100%; tab-size: 2; }
+.code-editor { resize: vertical; min-height: 180px; }
+.git-diff, .integrated-files pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 480px; overflow: auto; padding: 14px; border: 1px solid #2b2b38; border-radius: 8px; color: #c5cfdd; background: #111218; }
+.workspace-commit { border-top: 1px solid #292b36; margin-top: 20px; }
+.workspace-commit > input { width: 100%; }
+.workspace-notice { padding: 12px 16px; background: #172620; border: 1px solid #2c4b3d; color: #adcfbc; border-radius: 8px; overflow-wrap: anywhere; }
+@media (max-width: 1050px) { .workspace-layout { grid-template-columns: 1fr; } .workspace-list { max-height: 340px; overflow: auto; } }

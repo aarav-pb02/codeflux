@@ -90,7 +90,7 @@ class CommunicationBus:
                 db.executemany('INSERT INTO message_deliveries (message_id,agent_id) VALUES (?,?)', [(message_id, recipient) for recipient in recipients])
                 result = dict(db.execute('SELECT * FROM messages WHERE id=?', (message_id,)).fetchone())
         self.wake.set()
-        await self.activity.publish({'type': 'communication.sent', 'project_id': project_id, 'message_id': message_id, 'simulated': True})
+        await self.activity.publish({'type': 'communication.sent', 'project_id': project_id, 'message_id': message_id})
         return result
 
     async def _deliver(self):
@@ -108,12 +108,12 @@ class CommunicationBus:
                             event.set()
                 self.error = None
                 if rows:
-                    await self.activity.publish({'type': 'communication.delivered', 'simulated': True})
+                    await self.activity.publish({'type': 'communication.delivered'})
             except asyncio.CancelledError:
                 raise
             except Exception as error:
                 self.error = str(error)
-                await self.activity.publish({'type': 'communication.error', 'message': str(error), 'simulated': True})
+                await self.activity.publish({'type': 'communication.error', 'message': str(error)})
 
     def list(self, project_id, agent_id=None, message_type=None, correlation_id=None):
         with connect(self.database) as db:
@@ -164,7 +164,7 @@ class CommunicationBus:
                                 db.execute("UPDATE agents SET status='blocked' WHERE id=? AND status='working'", (agent_id,))
                             waiting = True
                 if waiting:
-                    await self.activity.publish({'type': 'communication.waiting', 'project_id': project_id, 'simulated': True})
+                    await self.activity.publish({'type': 'communication.waiting', 'project_id': project_id})
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise TimeoutError('Timed out waiting for a project message')
@@ -187,7 +187,7 @@ class CommunicationBus:
                     db.execute('DELETE FROM agent_waits WHERE project_id=? AND agent_id=?', (project_id, agent_id))
                     if task_id:
                         db.execute("UPDATE agents SET status='working' WHERE id=? AND status='blocked' AND EXISTS (SELECT 1 FROM tasks WHERE id=? AND status='running')", (agent_id, task_id))
-                await self.activity.publish({'type': 'communication.resumed', 'project_id': project_id, 'simulated': True})
+                await self.activity.publish({'type': 'communication.resumed', 'project_id': project_id})
 
 
 class AgentCommunication:
@@ -216,4 +216,4 @@ class AgentCommunication:
         with connect(self.bus.database) as db:
             self.bus.participant(db, self.project_id, self.agent_id)
             self.bus.context.put(db, self.project_id, key, kind, summary, value, capabilities, self.task_id)
-        await self.bus.activity.publish({'type': 'context.updated', 'project_id': self.project_id, 'simulated': True})
+        await self.bus.activity.publish({'type': 'context.updated', 'project_id': self.project_id})

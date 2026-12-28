@@ -4,14 +4,25 @@ from .agent_manager import AgentInput, AgentPatch
 from .database import connect
 from .providers import provider_availability
 from .scheduler import Assignment, TaskInput, task_dict
+from .real_demo import RealDemoInput, real_demo
 
 
 def engine_router(engine):
     router = APIRouter(prefix='/api')
 
     @router.get('/providers')
-    def providers():
-        return provider_availability()
+    async def providers():
+        return await engine.providers.refresh()
+
+    @router.post('/providers/refresh')
+    async def refresh_providers():
+        result = await engine.providers.refresh(True)
+        async with engine.lock:
+            with connect(engine.database) as db:
+                for name in ('codex','claude'):
+                    db.execute("UPDATE agents SET status=? WHERE provider=? AND enabled=1 AND status IN ('blocked','idle','failed')", ('idle' if engine.providers.available(name) else 'blocked', name))
+        engine.wake.set(); await engine.changed()
+        return result
 
     @router.get('/agents')
     def agents():
@@ -40,13 +51,20 @@ def engine_router(engine):
     async def demo():
         return await engine.demo()
 
+    @router.post('/real-demo', status_code=201)
+    async def actual_demo(value: RealDemoInput):
+        return await real_demo(engine, value)
+
     @router.get('/tasks/{task_id}')
     def task(task_id: str):
         with connect(engine.database) as db:
             result = engine.get(db, task_id)
             result['history'] = []
             for row in db.execute('SELECT * FROM task_attempts WHERE task_id=? ORDER BY attempt', (task_id,)):
-                result['history'].append(task_dict(row))
+                item = task_dict(row)
+                item['simulated'] = result['simulated']
+                result['history'].append(item)
+            result['provider_runs'] = [dict(row) for row in db.execute('SELECT * FROM provider_runs WHERE task_id=? ORDER BY started_at', (task_id,))]
             return result
 
     @router.patch('/tasks/{task_id}/assignment')

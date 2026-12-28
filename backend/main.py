@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
+import os
 from typing import Literal
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .database import connect, initialize, engine_lease
 from .engine_api import engine_router
 from .communication_api import communication_router
+from .workspace_api import workspace_router
 from .scheduler import Scheduler
 from .message_bus import ActivityBus
 
@@ -54,11 +56,12 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
+def create_app(db_path: Path | None = None, frontend_path: Path | None = None, authorized_roots: list[Path] | None = None):
     database = db_path if db_path is not None else ROOT / 'data' / 'conflux.db'
     frontend = frontend_path if frontend_path is not None else ROOT / 'frontend' / 'dist'
     bus = ActivityBus()
-    engine = Scheduler(database, bus)
+    roots = authorized_roots if authorized_roots is not None else [ROOT, *[Path(value) for value in os.environ.get('CODEFLUX_REPOSITORY_ROOTS', '').split(os.pathsep) if value]]
+    engine = Scheduler(database, bus, roots)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -70,15 +73,20 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
             finally:
                 await engine.close()
 
-    app = FastAPI(title='Codeflux', version='0.3.0', lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title='Codeflux', version='0.5.0', lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.engine = engine
     app.include_router(engine_router(engine))
     app.include_router(communication_router(engine))
+    app.include_router(workspace_router(engine))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', '[::1]', 'testserver'])
 
     @app.exception_handler(sqlite3.Error)
     async def database_error(request: Request, error: sqlite3.Error):
         return JSONResponse({'detail': f'SQLite: {error}'}, status_code=503)
+
+    @app.exception_handler(OSError)
+    async def filesystem_error(request: Request, error: OSError):
+        return JSONResponse({'detail': f'Filesystem operation failed: {error}'}, status_code=409)
 
     def valid_origin(origin: str | None, host: str):
         # Browser mutations and sockets must come from this same local URL.
@@ -112,7 +120,7 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
         with connect(database) as db:
             db.execute('SELECT 1').fetchone()
         error = engine.error or engine.communication.error
-        return {'status': 'error' if error else 'ok', 'database': 'ok', 'phase': 3, 'engine_error': error}
+        return {'status': 'error' if error else 'ok', 'database': 'ok', 'phase': 5, 'engine_error': error}
 
     @app.get('/api/projects', response_model=list[Project])
     def projects():
@@ -151,6 +159,8 @@ def create_app(db_path: Path | None = None, frontend_path: Path | None = None):
     async def delete_project(project_id: str):
         with connect(database) as db:
             result = get_project(db, project_id)
+            if db.execute('SELECT 1 FROM repositories WHERE project_id=?', (project_id,)).fetchone():
+                raise HTTPException(409, 'Repository-bound projects retain workspace and approval history and cannot be deleted automatically')
             db.execute('DELETE FROM projects WHERE id=?', (project_id,))
             event = activity(db, 'deleted', project_id, result['name'])
         await bus.publish(event)
