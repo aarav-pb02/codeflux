@@ -47,6 +47,21 @@ test('real task form sends explicit provider and bounded execution options',asyn
   expect(body.file_changes).toEqual([])
 })
 
+test('antigravity provider option and Codex ↔ Antigravity collaboration request', async () => {
+  render(<Wrapper view="Tasks"/>)
+  await userEvent.click(screen.getByRole('button', { name: 'New task' }))
+  await userEvent.selectOptions(screen.getByLabelText('Execution provider'), 'antigravity')
+  const form = within(screen.getByRole('form', { name: 'New real CLI task' }))
+  fireEvent.change(form.getByLabelText('Task title'), { target: { value: 'Antigravity task' } })
+  await userEvent.click(form.getByRole('button', { name: 'Create & queue task' }))
+  expect(fetchMock).toHaveBeenCalledWith('/api/tasks', expect.objectContaining({ method: 'POST', body: expect.stringContaining('"execution_provider":"antigravity"') }))
+  await userEvent.click(screen.getByRole('button', { name: 'Codex ↔ Antigravity' }))
+  expect(fetchMock).toHaveBeenCalledWith('/api/real-demo', expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({ first_provider: 'codex', second_provider: 'antigravity' }),
+  }))
+})
+
 test('register, configure, disable and enable agents', async () => {
   const user = userEvent.setup()
   render(<Wrapper view="Agents"/>)

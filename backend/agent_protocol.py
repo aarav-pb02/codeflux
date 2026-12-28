@@ -17,7 +17,7 @@ class RealOptions(BaseModel):
     max_turns: int = Field(default=6, ge=1, le=12, strict=True)
     max_tokens: int = Field(default=100000, ge=1000, le=500000, strict=True)
     timeout_seconds: int = Field(default=300, ge=10, le=1800, strict=True)
-    response_timeout: int = Field(default=60, ge=1, le=60, strict=True)
+    response_timeout: int = Field(default=60, ge=1, le=300, strict=True)
     max_delegations: int = Field(default=2, ge=0, le=3, strict=True)
     context_paths: list[str] = Field(default_factory=list, max_length=12)
 

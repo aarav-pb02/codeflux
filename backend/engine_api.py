@@ -19,7 +19,7 @@ def engine_router(engine):
         result = await engine.providers.refresh(True)
         async with engine.lock:
             with connect(engine.database) as db:
-                for name in ('codex','claude'):
+                for name in ('codex','claude','antigravity'):
                     db.execute("UPDATE agents SET status=? WHERE provider=? AND enabled=1 AND status IN ('blocked','idle','failed')", ('idle' if engine.providers.available(name) else 'blocked', name))
         engine.wake.set(); await engine.changed()
         return result

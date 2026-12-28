@@ -34,7 +34,7 @@ class TaskInput(BaseModel):
     collaboration: CollaborationOptions = Field(default_factory=CollaborationOptions)
     file_changes: list[FileChange] = Field(default_factory=list, max_length=20)
     auto_submit: StrictBool = False
-    execution_provider: str = Field(default='simulated', pattern='^(simulated|codex|claude)$')
+    execution_provider: str = Field(default='simulated', pattern='^(simulated|codex|claude|antigravity)$')
     real_options: RealOptions = Field(default_factory=RealOptions)
 
 
@@ -98,7 +98,7 @@ class Scheduler:
             for task in interrupted:
                 record_event(db, 'task.interrupted', f'Recovered interrupted task: {task["title"]}', task['project_id'])
             db.execute("UPDATE provider_runs SET status='interrupted',finished_at=? WHERE status='running'", (timestamp,))
-            for name in ('codex', 'claude'):
+            for name in ('codex', 'claude', 'antigravity'):
                 db.execute("UPDATE agents SET status=? WHERE provider=? AND enabled=1 AND status IN ('idle','blocked','failed')", ('idle' if self.providers.available(name) else 'blocked',name))
         await self.workspaces.recover()
         await self.communication.start()

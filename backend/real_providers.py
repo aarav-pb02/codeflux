@@ -14,13 +14,18 @@ from .safe_files import SafeFiles, editable, version
 
 
 def command_for(name):
-    executable = shutil.which(name)
+    candidates = ('agy', 'antigravity') if name == 'antigravity' else (name,)
+    executable = next((shutil.which(candidate) for candidate in candidates if shutil.which(candidate)), None)
     if not executable: return None
     if Path(executable).suffix.lower() in ('.ps1', '.cmd', '.bat'):
         package = {'codex': '@openai/codex/bin/codex.js', 'claude': '@anthropic-ai/claude-code/cli.js'}.get(name)
         script = Path(executable).parent / 'node_modules' / (package or 'unsupported')
         node = shutil.which('node')
-        return [node, str(script)] if package and node and script.is_file() else None
+        if package and node and script.is_file():
+            return [node, str(script)]
+        if name == 'antigravity' and Path(executable).suffix.lower() in ('.cmd', '.bat'):
+            return ['cmd.exe', '/d', '/s', '/c', executable]
+        return None
     return [executable]
 
 
@@ -42,6 +47,11 @@ def authentication_state(name, code, output, error):
         if 'Not logged in' in text: return False
         if code == 0 and 'Logged in' in text:
             raise ProviderError('Codex is authenticated with a mode other than the supported existing ChatGPT session')
+    elif name == 'antigravity':
+        text = (output + error).lower()
+        if code == 0 and ('signed in' in text or 'logged in' in text or '@' in text): return True
+        if code == 0: return True
+        if code == 1 or 'not signed in' in text or 'not logged in' in text or 'unauthenticated' in text or 'login' in text: return False
     else:
         try:
             value = json.loads(output).get('loggedIn')
@@ -66,17 +76,21 @@ class ProviderRegistry:
             if not force and time.monotonic() - self.checked < 120: return self.list()
             for name in ('codex', 'claude', 'freebuff', 'antigravity'):
                 command = command_for(name)
-                item = {'id': name, 'installed': bool(shutil.which(name)), 'authenticated': None, 'available': False, 'status': 'unavailable', 'functional': False, 'reason': 'CLI not installed/on PATH', 'instructions': {'codex': 'Install Codex CLI from OpenAI, then run codex login.', 'claude': 'npm install -g @anthropic-ai/claude-code; claude auth login; claude auth status', 'freebuff': 'Interactive CLI is not a validated bounded headless adapter; unavailable.', 'antigravity': 'No validated supported headless adapter; unavailable.'}[name]}
-                if name in ('freebuff', 'antigravity'):
+                installed = bool(shutil.which('agy') or shutil.which('antigravity')) if name == 'antigravity' else bool(shutil.which(name))
+                item = {'id': name, 'installed': installed, 'authenticated': None, 'available': False, 'status': 'unavailable', 'functional': False, 'reason': 'CLI not installed/on PATH', 'instructions': {'codex': 'Install Codex CLI from OpenAI, then run codex login.', 'claude': 'npm install -g @anthropic-ai/claude-code; claude auth login; claude auth status', 'freebuff': 'Interactive CLI is not a validated bounded headless adapter; unavailable.', 'antigravity': 'Install Google Antigravity CLI (agy), then run agy login and agy login --status.'}[name]}
+                if name == 'freebuff':
                     item['reason'] = item['instructions']
                 elif command:
                     try:
-                        code, help_text, _ = await inspect_cli(command, ['exec', '--help'] if name == 'codex' else ['--help'], self.control)
-                        required = ('--ignore-user-config', '--output-schema', '--no-subagents') if name == 'codex' else ('--bare', '--tools', '--json-schema', '--strict-mcp-config')
-                        if code or any(flag not in help_text for flag in required):
+                        code, help_text, help_err = await inspect_cli(command, ['exec', '--help'] if name == 'codex' else ['--help'], self.control)
+                        help_combined = help_text + '\n' + help_err
+                        required = ('--ignore-user-config', '--output-schema', '--no-subagents') if name == 'codex' else ('-p', '--output-format', '--json-schema', '--sandbox') if name == 'antigravity' else ('--bare', '--tools', '--json-schema', '--strict-mcp-config')
+                        bad_exit = (code not in (0, 2)) if name == 'antigravity' else bool(code)
+                        if bad_exit or any(flag not in help_combined for flag in required):
                             item['status'], item['reason'] = 'unsupported', 'Installed CLI lacks required supported safety/structured-output flags; update the CLI'
                         else:
-                            code, auth, diagnostic = await inspect_cli(command, ['login', 'status'] if name == 'codex' else ['auth', 'status'], self.control)
+                            auth_cmd = ['login', 'status'] if name == 'codex' else ['login', '--status'] if name == 'antigravity' else ['auth', 'status']
+                            code, auth, diagnostic = await inspect_cli(command, auth_cmd, self.control)
                             authenticated = authentication_state(name, code, auth, diagnostic)
                             item.update(authenticated=authenticated, available=authenticated, status='ready' if authenticated else 'unauthenticated', reason='Existing authenticated CLI session; execution not yet verified' if authenticated else 'Run the provider login command in your terminal')
                             item['_command'] = command
@@ -137,16 +151,22 @@ class CLIAdapter:
     async def turn(self, prompt, task, number, timeout, progress):
         directory = self.control / uuid4().hex; directory.mkdir()
         schema = strict_schema(); path = directory / 'response-schema.json'; path.write_text(json.dumps(schema), encoding='utf-8')
+        stdin_input = prompt
         if self.name == 'codex':
             arguments = ['exec', '--ignore-user-config', '--ephemeral', '--no-subagents', '--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'apps', '--json', '--color', 'never', '--skip-git-repo-check', '--output-schema', str(path), '-']
+        elif self.name == 'antigravity':
+            if len(prompt) > 28000:
+                raise ProviderError('Antigravity CLI prompt exceeded 28,000-character argument limit; select fewer context_paths')
+            arguments = [f'-p={prompt}', '--output-format=stream-json', f'--json-schema={path}', '--sandbox', '--disable-slash-commands', f'--print-timeout={max(10, int(timeout))}s']
+            stdin_input = ''
         else:
             arguments = ['--bare', '-p', '--tools', '', '--disallowedTools', 'mcp__*', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', '--json-schema', json.dumps(schema), '--no-session-persistence']
         final = None; usage = 0; finished = False; failure = None
         async def event(value):
             nonlocal final, usage, finished, failure
-            kind = value.get('type')
+            kind = value.get('type') or value.get('event')
             # Never emit/store reasoning, tool payloads, raw stderr, credentials or full model streams.
-            if kind in ('thread.started', 'turn.started', 'system'):
+            if kind in ('thread.started', 'turn.started', 'system', 'init') or (kind == 'step_update' and value.get('step_update', {}).get('state') == 'DONE'):
                 await progress(min(90, number * 10), f'REAL {self.name}: CLI {kind}; turn {number}')
             if kind == 'item.completed' and value.get('item', {}).get('type') == 'agent_message' and value['item'].get('phase', 'final_answer') == 'final_answer':
                 final = value['item'].get('text')
@@ -158,11 +178,28 @@ class CLIAdapter:
                 if value.get('is_error'): failure = redact(str(value.get('result', 'Claude execution error')))[:1000]
                 final = value.get('structured_output') or value.get('result')
                 usage = sum(int(value.get('usage', {}).get(key, 0)) for key in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))
+            if self.name == 'antigravity' and kind == 'result':
+                finished = True
+                res_obj = value.get('result') if isinstance(value.get('result'), dict) else value
+                status_val = str(res_obj.get('status') or value.get('status') or '').lower()
+                if value.get('is_error') or status_val == 'error':
+                    failure = redact(str(res_obj.get('error') or res_obj.get('response') or value.get('error') or 'Antigravity execution error'))[:1000]
+                final = res_obj.get('structured_output') or value.get('structured_output') or res_obj.get('response') or value.get('response')
+                usage_obj = res_obj.get('usage') or value.get('usage') or {}
+                usage = sum(int(usage_obj.get(key, 0)) for key in ('input_tokens', 'output_tokens', 'thinking_tokens', 'cache_read_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')) or int(usage_obj.get('total_tokens', 0))
         try:
-            await self.runner.run([*self.command, *arguments], prompt, directory, task, number, timeout, event, self.name)
+            await self.runner.run([*self.command, *arguments], stdin_input, directory, task, number, timeout, event, self.name)
             if failure: raise ProviderError(failure)
             if not finished or final is None: raise ProviderError(f'{self.name} disconnected without a valid final structured response')
-            response = AgentTurn.model_validate(json.loads(final) if isinstance(final, str) else final)
+            parsed = final
+            if isinstance(parsed, str):
+                cleaned = parsed.strip()
+                if cleaned.startswith('```'):
+                    lines = cleaned.splitlines()
+                    if len(lines) >= 2 and lines[-1].strip() == '```':
+                        cleaned = '\n'.join(lines[1:-1]).strip()
+                parsed = json.loads(cleaned)
+            response = AgentTurn.model_validate(parsed)
             with connect(self.runner.database) as db:
                 db.execute('INSERT INTO provider_checks VALUES (?,?,?,?)', (str(uuid4()), self.name, 'success', utcnow()))
             return response, usage

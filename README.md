@@ -31,7 +31,7 @@ Running coding agents separately makes it hard to track who owns a task, what co
 | Local API and orchestration | Python, FastAPI, asyncio, WebSockets |
 | Persistence | SQLite with additive schema migrations |
 | Agent work isolation | Local Git branches and worktrees |
-| Real providers | Supported Codex CLI and Claude Code CLI adapters |
+| Real providers | Codex CLI, Google Antigravity CLI (`agy`), and Claude Code CLI adapters |
 
 ## Phase status
 
@@ -42,7 +42,7 @@ Running coding agents separately makes it hard to track who owns a task, what co
 | 3 — Communication | Persistent bus, shared context, dependencies and collaboration demo | Complete |
 | 4 — Workspace safety | Authorized repositories, isolated worktrees, diffs, approvals and local merges | Complete |
 | 5 — Real providers | Codex adapter, bounded CLI turns, recovery and provider detection | Codex verified; Claude adapter implemented |
-| 5.1 — Cross-provider | Real Codex–Claude shared task and recovery validation | Pending Claude authentication and live validation |
+| 5.1 — Cross-provider | Real Codex ↔ Antigravity Backend/Frontend collaboration & integration | Codex + Antigravity verified on Windows; Codex–Claude pending Claude login |
 
 ## Architecture
 
@@ -103,7 +103,7 @@ Verified on Windows/Python 3.14/Node 24: **126 backend tests passed**, **33 fron
 ## Limitations and roadmap
 
 - One local computer and one loopback-only backend; no distributed agent network or desktop packaging.
-- Claude’s adapter is present, but cross-provider execution is pending successful Claude authentication and real end-to-end validation. Freebuff and Antigravity are unavailable.
+- Codex ↔ Antigravity (`agy`) cross-provider collaboration is verified on Windows (Backend + Frontend demo merged cleanly on integration branch). Claude’s adapter is present pending Claude authentication; Freebuff remains unavailable.
 - The application has no user authentication and stores local project data unencrypted. Do not expose it through a public proxy or submit secrets in prompts.
 - Windows is the verified platform. Real CLI token usage is checked after responses, so it is not a hard upstream spend cap.
 - Current integration merges stay local; CodeFlux does not push agent branches to a remote.

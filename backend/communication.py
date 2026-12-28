@@ -130,8 +130,8 @@ class CommunicationBus:
             return [dict(row) for row in db.execute('SELECT m.* FROM messages m WHERE ' + ' AND '.join(clauses) + ' ORDER BY m.sequence DESC LIMIT 200', args)]
 
     async def receive(self, project_id, agent_id, timeout=5, types=None, correlation_id=None, sender=None, task_id=None, cancelled=None):
-        if not math.isfinite(timeout) or not 0 <= timeout <= 60:
-            raise ValueError('Receive timeout must be between 0 and 60 seconds')
+        if not math.isfinite(timeout) or not 0 <= timeout <= 300:
+            raise ValueError('Receive timeout must be between 0 and 300 seconds')
         deadline = asyncio.get_running_loop().time() + timeout
         event = self.inboxes.setdefault((project_id, agent_id), asyncio.Event())
         waiting = False

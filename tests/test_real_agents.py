@@ -189,6 +189,8 @@ def test_manual_retry_recovers_code_and_existing_peer_review_without_duplicate_c
     ('codex',1,'','Not logged in',False),
     ('claude',0,'{"loggedIn":true}','',True),
     ('claude',1,'{"loggedIn":false}','',False),
+    ('antigravity',0,'Signed in as user@example.com (Google OAuth).','',True),
+    ('antigravity',1,'Not signed in','',False),
 ])
 def test_authentication_status_parsing(name,code,output,error,expected):
     assert authentication_state(name,code,output,error) is expected
